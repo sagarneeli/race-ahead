@@ -69,27 +69,32 @@ flowchart LR
 - What adapts is how well they drive: how late they brake, how close to the ideal line they stay, and how firmly they defend. The engine compares each sector with the player's pace and adjusts a little for the next one.
 - Adapting can be switched off, giving three fixed levels. The result screen says what changed, for example "Rivals braked earlier in sector 2".
 - **Measured, not claimed:** three simulated players (slow, average, fast) each drive 100 races against adaptive and against fixed rivals. Tracks used for tuning are kept separate. Published: gap at the finish, position, and lead changes.
+- **Target:** for all three simulated players, the median gap to the nearest rival at the finish is under 3 seconds, and smaller than with fixed medium rivals. If it is missed, the numbers are published and the app does not claim that rivals match your pace. **[call]**
 
 ### Ghosts and leaderboard
 
 - **Time trial** is the ranked mode: the player alone on the track, best lap counts. Races against rivals are not ranked. **[call]**
+- Every ranked lap is one lap from the same rolling start: same place, same speed. Restarting is instant. A flying lap could not be checked from its own inputs, because it depends on the lap before. **[call]**
 - A lap is sent as its track, car, engine version and inputs, never as a trusted time. The server replays it and records its own time. Anything that does not finish a valid lap is refused.
 - The app says what this proves: the lap is possible in this game. It does not prove that a person drove it.
-- Boards exist for the three built-in tracks and each daily track. Top laps can be raced as ghosts.
+- Boards exist for the three built-in tracks and each daily track. All cars share one board, each player appears once, and the car is shown. A balance test keeps the three cars' best simulated laps within 1% of each other on average. Top laps can be raced as ghosts. **[call]**
+- A daily board closes 24 hours after its day ends, so laps finished offline have time to arrive. Later ones stay on the device as personal bests. Past daily tracks can still be driven, unranked. **[call]**
 - **Challenge link:** opens the same track with that player's ghost. On custom tracks, ghosts are kept for 30 days. **[call]**
 - Names are picked from a word list ("Swift Heron 42"), so nobody can post an offensive one. A random key on the device owns the player's laps, and **Delete my laps** removes them. **[call]**
-- When the engine changes how a car drives, its version changes and new boards start. Old laps are never compared with new ones.
+- The engine version changes whenever driving or track generation changes, and new boards start. Old times stay readable, but old ghosts and challenge links say they come from an earlier version. Laps waiting from an old version are not ranked, and an old app asks to be updated while still working offline. **[call]**
 - Without a connection, everything works except boards, other players' ghosts and AI track descriptions. A finished lap waits on the device and is sent later.
 
 ### Controls
 
 | Device | Controls |
 |---|---|
-| Phone and tablet | Tilt or touch steering, automatic acceleration, and brake and drift buttons |
+| Phone and tablet | Touch or tilt steering, automatic acceleration, and brake and drift buttons |
 | Computer | Arrow keys or WASD, space to drift, R to reset |
 | Gamepad | Stick and triggers |
 
-Tilt has a "hold it how you like" step, a sensitivity setting and a dead zone. iPhones ask permission first; if it is refused, touch steering takes over. Phones vibrate on contacts, curbs and the finish, and this can be turned off.
+The first race on a phone starts with touch, so **Race now** needs one tap. **Steer by tilting** is a clear switch on the home and pause screens, and the choice is remembered. **[call]** It has a "hold it how you like" step, a sensitivity setting and a dead zone. iPhones ask permission first; if it is refused, touch steering stays.
+
+The apps lock the screen to landscape, and so does Android Chrome in full screen. iPhone Safari cannot, so there the game suggests turning on the phone's rotation lock, and tilt on the iPhone website is best effort. **[call]** Phones vibrate on contacts, curbs and the finish, and this can be turned off.
 
 ## API
 
@@ -103,7 +108,7 @@ Tilt has a "hold it how you like" step, a sensitivity setting and a dead zone. i
 | `POST /v1/tracks/describe` | Turns a description into settings |
 
 - Rust with Axum, sharing the engine crate. **[call]** A lap is at most 5 minutes and 64 KB. Replays have a step limit, a queue limit and a limit per visitor.
-- **Database:** Postgres on Neon's free plan, because Render's free one is deleted after about 30 days. Each player keeps only their best lap per track and car. Laps on daily tracks are removed after 30 days, except the top ten. **[call]**
+- **Database:** Postgres on Neon's free plan, because Render's free one is deleted after about 30 days. Each player keeps only their best lap per track. Laps on daily tracks are removed after 30 days, except the top ten. **[call]**
 - **AI limit:** the free key allows 50 requests a day. The other three projects use 40, so this one gets 5 and leaves 5 for the last project. Requests go only to providers that say they do not collect prompts. **[call]**
 
 ## Interface
@@ -124,9 +129,9 @@ Racing: only what the driver needs
 Phone, landscape: the same, with Brake on the left and Drift on the right
 ```
 
-- **First visit:** the page opens on a car already driving the daily track. **Race now** starts within one tap, with no sign-up.
+- **First visit:** the page shows a still picture of the daily track's scenery at once, and the moving 3D scene, with a car already driving, replaces it when ready. **[call]** **Race now** starts within one tap, with no sign-up.
 - **Screens:** home, track and car picker, race, result, leaderboard, describe a track, settings, privacy.
-- Phones race in landscape. Menus work both ways, and holding the phone upright during a race pauses it with a hint. **[call]**
+- Phones race in landscape. Menus work both ways, and a phone kept upright for over a second during a race pauses it with a hint. **[call]**
 - **States:** no 3D support, lost 3D view, offline, server waking, lap refused, AI busy, tilt refused and an app that is too old each have a message.
 - **Accessibility:** WCAG AA in both themes. Menus work with a keyboard and screen reader. Steering help, a slower game speed (unranked) and remappable keys. With reduced motion, there is no camera shake, speed blur or tilting horizon. Corner warnings use shape as well as color.
 - **Sound:** engine, tires and weather made in code, off until the first tap, with a mute button. No third-party models, music or fonts without a clear license. **[call]**
@@ -138,7 +143,7 @@ The owner approves screenshots of the race screen before the other screens are b
 
 | Measure | Target | Where checked |
 |---|---|---|
-| Frame during a race, six cars | p95 <= 16.7 ms | Pixel 10a and M1, recorded |
+| Frames during a race, six cars, shown 60 times a second | under 1% late (over 25 ms apart), and work per frame p95 <= 12 ms | Pixel 10a and M1, recorded |
 | Engine step, six cars | p95 < 1 ms | Browser test |
 | Tap to a drivable car | under 3 s on a fast connection | Browser test and live |
 | First download | under 3 MB | CI |
@@ -149,7 +154,7 @@ The owner approves screenshots of the race screen before the other screens are b
 
 ## First task and gate
 
-Before any menus or server, build a rough track with six cars, scenery and rain, and package it as an Android app. On the Pixel 10a, a 3-minute race must keep p95 at or under 16.7 ms, both in the app and in Chrome, and tilt must feel right to the owner. If it misses with effects lowered, stop and return to the owner with the numbers.
+Before any menus or server, build a rough track with six cars, scenery and rain, and package it as an Android app. On the Pixel 10a, a 3-minute race must meet the frame budget above, both in the app and in Chrome, and tilt must feel right to the owner. If it misses with effects lowered, stop and return to the owner with the numbers.
 
 This needs the Android command-line tools on the owner's Mac, which are free. The phone installs the test app from the Mac over the home network, so nothing is published.
 
