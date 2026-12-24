@@ -1,6 +1,6 @@
 # Race Ahead: design
 
-Status: draft, waiting for the owner's approval. **[call]** marks a choice made here rather than by the owner.
+Status: approved by the owner on 2026-12-24. **[call]** marks a choice made here rather than by the owner.
 
 ## Why
 
@@ -164,7 +164,7 @@ This needs the Android command-line tools on the owner's Mac, which are free. Th
 - Website on Vercel, API on Render, database on Neon, all on free plans. The owner connects them. This is the fifth service sharing Render's 750 free hours a month, and nothing may keep it awake.
 - **Android:** GitHub Actions builds the signed bundle. The owner creates the signing key and stores it in GitHub's secrets. It targets the Android version Google Play requires at release.
 - **iOS:** GitHub's Mac machines build and test it in the simulator, unsigned. App Store text and screenshots are prepared.
-- **Google Play:** listing text, icon, screenshots, content rating answers, data safety answers and a privacy page are prepared. The owner submits. Personal accounts created after November 13, 2023 must first run a closed test with 12 testers for 14 days in a row. The website does not wait for this.
+- **Google Play:** listing text, icon, screenshots, content rating answers, data safety answers and a privacy page are prepared. The owner submits. Their personal account was created before November 13, 2023, so Google's 12-tester closed test does not apply. A short internal test on the owner's phone comes first. The website does not wait for this.
 
 ## Tests and CI
 
