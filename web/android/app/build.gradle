@@ -23,20 +23,8 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    signingConfigs {
-        release {
-            // Only the release workflow has the key. Without it the build stays unsigned.
-            if (System.getenv("KEYSTORE_FILE")) {
-                storeFile file(System.getenv("KEYSTORE_FILE"))
-                storePassword System.getenv("KEYSTORE_PASSWORD")
-                keyAlias "race-ahead"
-                keyPassword System.getenv("KEYSTORE_PASSWORD")
-            }
-        }
-    }
     buildTypes {
         release {
-            if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
