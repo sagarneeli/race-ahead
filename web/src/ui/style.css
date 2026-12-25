@@ -235,6 +235,14 @@ summary { cursor: pointer; color: var(--soft); min-height: 32px; }
   .times { top: calc(var(--top) + 96px); left: var(--left); translate: none; text-align: left; }
   .touch .gauge { top: calc(var(--top) + 172px); }
 }
+@media (max-height: 430px) {
+  /* No room under the map, because the thumb buttons reach up to it. */
+  .touch #hud .corner { top: var(--top); right: calc(var(--right) + clamp(110px, 17vw, 190px) + 10px); }
+}
+@media (max-height: 350px) {
+  #pads #brake { width: 92px; height: 92px; }
+  #pads #nitro { width: 76px; height: 76px; bottom: calc(100% + 8px); }
+}
 @media (max-height: 460px) {
   .menu { gap: 9px; padding-right: 24px; }
   h1 { font-size: 32px; }

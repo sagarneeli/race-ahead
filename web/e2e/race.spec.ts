@@ -54,6 +54,23 @@ test("leaving the page pauses, and coming back counts down from the same moment"
   expect(await clock(page)).toBeLessThan(at + 2000);
 });
 
+test("nothing on the road covers anything else on small phones", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "Thumb buttons are for touch.");
+  // A full-screen window cannot change its size.
+  await page.addInitScript(() => (Element.prototype.requestFullscreen = () => Promise.reject(new Error("not here"))));
+  await race(page);
+  await expect(page.locator("#pads")).toBeVisible();
+  for (const [width, height] of [[915, 412], [862, 359], [667, 375], [640, 320]]) {
+    await page.setViewportSize({ width, height });
+    const overlaps = await page.evaluate(() => {
+      const parts = ["#hud .standing", "#hud .times", "#map", "#hud .corner", ".gauge", "#reset", "#drift", "#nitro", "#brake"];
+      const boxes = parts.map((p) => [p, document.querySelector(p)!.getBoundingClientRect()] as const);
+      return boxes.flatMap(([a, p], i) => boxes.slice(i + 1).filter(([, q]) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).map(([b]) => a + " and " + b));
+    });
+    expect(overlaps, `${width} by ${height}`).toEqual([]);
+  }
+});
+
 test("the race can be paused and started again by hand", async ({ page }) => {
   await race(page);
   await underWay(page);
