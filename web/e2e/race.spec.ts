@@ -9,7 +9,7 @@ async function race(page: Page, query = "track=0&laps=1&quality=2") {
   await expect(page.locator("#hud")).toBeVisible();
 }
 /** Past the engine's own countdown, with the clock running. */
-const underWay = (page: Page) => expect.poll(() => clock(page), { timeout: 10_000 }).toBeGreaterThan(500);
+const underWay = (page: Page) => expect.poll(() => clock(page), { timeout: 40_000 }).toBeGreaterThan(500);
 const clock = (page: Page) => page.evaluate(() => (globalThis as any).raceAhead.run.clock as number);
 const paused = (page: Page) => page.getByRole("dialog", { name: "Paused" });
 const hide = (page: Page, hidden: boolean) =>
@@ -23,10 +23,10 @@ test.beforeEach(({ page }) => {
 });
 
 test("a race can be finished with the keyboard", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(400_000);
   await race(page);
   await autopilot(page);
-  await expect(page.getByRole("heading", { name: /^You (won|finished)/ })).toBeVisible({ timeout: 150_000 });
+  await expect(page.getByRole("heading", { name: /^You (won|finished)/ })).toBeVisible({ timeout: 300_000 });
   await page.getByRole("button", { name: "Race again" }).click();
   await underWay(page);
   expect(await clock(page)).toBeLessThan(5000);
@@ -83,7 +83,7 @@ test("a lost 3D view returns or offers a restart", async ({ page }) => {
   await expect(page.locator("#count")).toHaveText("3", { timeout: 30_000 });
   const at = await clock(page);
   expect(at).toBeGreaterThan(500);
-  await expect.poll(() => clock(page), { timeout: 10_000 }).toBeGreaterThan(at);
+  await expect.poll(() => clock(page), { timeout: 40_000 }).toBeGreaterThan(at);
 
   await page.evaluate(() => {
     const canvas = HTMLCanvasElement.prototype as any;
@@ -134,7 +134,7 @@ test("holding a phone upright pauses, and a brief turn does not", async ({ page 
   await page.setViewportSize(wide);
   await expect(page.locator("#count")).toBeVisible();
   expect(await clock(page)).toBe(at);
-  await expect.poll(() => clock(page), { timeout: 8000 }).toBeGreaterThan(at);
+  await expect.poll(() => clock(page), { timeout: 40_000 }).toBeGreaterThan(at);
 });
 
 for (const reducedMotion of ["reduce", "no-preference"] as const) {
@@ -151,9 +151,12 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       };
     });
     await autopilot(page);
-    await page.waitForTimeout(14_000);
-    const most = await page.evaluate(() => (globalThis as any).most);
-    if (reducedMotion === "reduce") expect(most).toEqual({ shake: 0, blur: 0, tilt: 0 });
+    // By the race's own clock, which is slower than a real one without a graphics chip.
+    await expect.poll(() => clock(page), { timeout: 120_000 }).toBeGreaterThan(13_000);
+    const { most, film } = await page.evaluate(() => ({ most: (globalThis as any).most, film: (globalThis as any).raceAhead.scene.filmOn }));
+    // Blur belongs to an effect that is off without a graphics chip.
+    if (!film) delete most.blur;
+    if (reducedMotion === "reduce") expect(Math.max(...(Object.values(most) as number[]))).toBe(0);
     else for (const v of Object.values(most)) expect(v).toBeGreaterThan(0.001);
   });
 }

@@ -6,7 +6,7 @@ import type { Tilt } from "../controls/tilt";
 import { Frames } from "../frames";
 import type { Scene } from "../scene";
 import { moodOf, readCode, type Time } from "../scene/mood";
-import { Quality } from "../scene/quality";
+import { drawsSlowly, Quality, QUALITY } from "../scene/quality";
 import { readPoints } from "../scene/points";
 import { buzz } from "../haptics";
 import { Sound } from "../sound";
@@ -149,7 +149,7 @@ export class Session {
     if (this.over) return scene.end();
     this.scene = scene;
     scene.showing = !this.started;
-    this.quality = new Quality(this.quality?.level ?? this.look.level, (level) => scene.setQuality(level));
+    this.quality = new Quality(this.quality?.level ?? (drawsSlowly(scene.renderer.getContext() as WebGL2RenderingContext) ? QUALITY.length - 1 : this.look.level), (level) => scene.setQuality(level));
     this.choose();
     await scene.ready();
     if (scene.renderer.getContext().isContextLost()) throw new Error("the new 3D view was lost too");
@@ -349,10 +349,7 @@ export class Session {
       this.quality?.watch(this.frames);
     },
     // Hidden pages are paused already, so this was only a long hitch.
-    onGap: () => {
-      this.frames.skip();
-      this.loop.resume();
-    },
+    onGap: () => this.frames.skip(),
   });
 
   private beat = (time: number) => {

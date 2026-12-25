@@ -7,7 +7,7 @@ export type Beats = {
   step(): void;
   /** Draw, `between` 0 and 1 of the way from the last step to the next. */
   draw(between: number, time: number): void;
-  /** The page stopped for a while, so the loop paused itself. */
+  /** The page stopped for a while. That time is left out. */
   onGap(): void;
 };
 
@@ -19,6 +19,8 @@ export class Loop {
   private last: number | undefined;
   private owed = 0;
   private nextDraw = 0;
+  /** The last picture came very late too. */
+  private crawling = false;
 
   constructor(public on: Beats) {}
 
@@ -30,11 +32,10 @@ export class Loop {
     }
     const passed = time - this.last;
     this.last = time;
-    if (passed > GAP) {
-      this.pause();
-      this.on.onGap();
-      return;
-    }
+    const stopped = passed > GAP && !this.crawling;
+    // One after another is no gap: this computer is that slow, and the race must still move.
+    this.crawling = passed > GAP;
+    if (stopped) return this.on.onGap();
     this.owed += passed * this.rate;
     let steps = 0;
     while (this.owed >= STEP - 0.01 && steps < MOST_STEPS) {

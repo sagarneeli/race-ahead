@@ -21,9 +21,9 @@ export class Frames {
   }
 
   /** The share of late pictures among the newest `count`. */
-  recentLate(count: number) {
+  recentLate(count: number, late = LATE) {
     const recent = this.gaps.slice(-count);
-    return recent.length < count ? 0 : recent.filter((g) => g > LATE).length / count;
+    return recent.length < count ? 0 : recent.filter((g) => g > late).length / count;
   }
 
   report(quality: number): FrameReport {

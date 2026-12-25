@@ -5,12 +5,14 @@ const sizes = {
   tablet: { width: 1024, height: 768 },
   phone: { width: 915, height: 412 },
 };
-const gpu = process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+// CI machines have no graphics chip. SOFTWARE=1 does the same here.
+const software = !!process.env.SOFTWARE || process.platform !== "darwin";
+const gpu = !software ? ["--use-angle=metal", "--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 
 export default defineConfig({
   testDir: "e2e",
-  timeout: 90_000,
-  expect: { timeout: 15_000 },
+  timeout: software ? 300_000 : 90_000,
+  expect: { timeout: software ? 40_000 : 15_000 },
   retries: process.env.CI ? 1 : 0,
   // Races share one graphics chip, so they take turns.
   workers: 1,

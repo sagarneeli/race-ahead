@@ -38,11 +38,16 @@ describe("Loop", () => {
     expect(run(every(200, 20)).most).toBeLessThanOrEqual(6);
   });
 
-  it("pauses after a long gap instead of jumping", () => {
-    const { gaps, steps, loop } = run([1000, 1016.7, 1033.4, 61000, 61016.7]);
+  it("does not jump after a long gap", () => {
+    const { gaps, steps } = run([1000, 1016.7, 1033.4, 61000, 61016.7]);
     expect(gaps).toBe(1);
-    expect(loop.paused).toBe(true);
     expect(steps).toBeLessThanOrEqual(3);
+  });
+
+  it("still moves when every picture is very slow", () => {
+    const { gaps, steps } = run(every(700, 21));
+    expect(gaps).toBe(1);
+    expect(steps).toBe(19 * 6);
   });
 
   it("continues from the same moment", () => {

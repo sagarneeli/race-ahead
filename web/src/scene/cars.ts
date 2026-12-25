@@ -137,6 +137,8 @@ export class Cars {
     return { x: mix(CAR.x), y: mix(CAR.y), z: mix(CAR.z), heading: angle(before[o + CAR.heading], now[o + CAR.heading], t), slope: mix(CAR.slope), bank: mix(CAR.bank), speed: mix(CAR.speed), slide: mix(CAR.slide), boost: now[o + CAR.boost] };
   }
 
+  /** Without a graphics chip even the nearest cars are the simple ones. */
+  detailed = true;
   private turn = new THREE.Euler(0, 0, 0, "YZX");
   private spot = new THREE.Matrix4();
   private part = new THREE.Matrix4();
@@ -165,7 +167,7 @@ export class Cars {
       // A car this close to the eye would only hide the race.
       if ((i > 0 || this.ghost) && Math.hypot(c.x - eye.x, c.z - eye.z) < 3.6) continue;
 
-      const far = i > 0 && (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2 > NEAR * NEAR ? "far" : "near";
+      const far = !this.detailed || (i > 0 && (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2 > NEAR * NEAR) ? "far" : "near";
       const [k, set] = [used[far]++, this.body[far]];
       set.body.setMatrixAt(k, this.spot);
       set.glass.setMatrixAt(k, this.spot);

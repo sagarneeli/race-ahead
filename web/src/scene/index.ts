@@ -151,6 +151,7 @@ export class Scene {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
     this.trees.detail(q.trees);
+    this.cars.detailed = this.ghost.detailed = q.cars;
     this.grass.on = q.grass;
     this.drops?.show(q.drops);
     this.spray.part = q.spray;
