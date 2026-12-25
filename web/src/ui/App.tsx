@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBack } from "../app";
 import { engineReady } from "../engine/game";
 import { type Ghost, myGhost } from "../engine/ghost";
 import { sendQueued } from "../engine/outbox";
@@ -103,6 +104,14 @@ function Game() {
     setDare(undefined);
     leave();
   };
+
+  useBack(() => {
+    if (awaited || dare || state === "finished") home();
+    else if (!MENU.includes(state)) race.current?.pause();
+    else if (screen !== "home") setScreen("home");
+    else return false;
+    return true;
+  });
 
   if (awaited) {
     return <Fetching id={awaited} onHome={home} onLap={(code, ghost) => {

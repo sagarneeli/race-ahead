@@ -1,4 +1,5 @@
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { inApp } from "../app";
 import { touch } from "../controls/touch";
 import { tilt } from "../controls/tilt";
 import type { Race as Run } from "../engine/game";
@@ -16,6 +17,7 @@ export type RaceHandle = {
   again(mode?: Mode): void;
   /** Back to the car on show. */
   leave(): void;
+  pause(): void;
 };
 type Props = {
   code: string;
@@ -72,6 +74,13 @@ export function Race({ code, car, level = 0, hour, onState, onFinish, onAgain, o
     if (running && run) numbers.current = new HudNumbers(run);
   }, [running, run]);
 
+  // Steering by tilting never touches the screen, which would go dark.
+  useEffect(() => {
+    if (state !== "racing") return;
+    const awake = navigator.wakeLock?.request("screen").catch(() => undefined);
+    return () => void awake?.then((lock) => lock?.release());
+  }, [state]);
+
   // iPhones allow tilt only straight after a tap. Turning the switch is one, and so is starting.
   const tilting = useRef(false);
   async function lean() {
@@ -100,13 +109,15 @@ export function Race({ code, car, level = 0, hour, onState, onFinish, onAgain, o
       if (byTouch) {
         const get = (id: string) => document.getElementById(id)!;
         await lean();
-        await document.documentElement.requestFullscreen?.().catch(() => {});
-        await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape").catch(() => {});
+        // The apps fill the screen and lie sideways by themselves.
+        if (!inApp) await document.documentElement.requestFullscreen?.().catch(() => {});
+        if (!inApp) await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape").catch(() => {});
         sources.push(touch(steer.current!, { brake: get("brake"), drift: get("drift"), reset: get("reset"), nitro: get("nitro") }));
       }
       await s.start(await mode, sources);
     },
     again: (mode) => session.current!.again(mode),
+    pause: () => session.current!.pause(),
     leave() {
       session.current!.leave();
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
