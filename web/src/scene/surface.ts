@@ -102,6 +102,31 @@ export function asphaltMaterial(a: Assets, mood: Mood, place: Place, mirror: Mir
   return { material, tick: (time: number) => void (uniforms.time.value = time % 100) };
 }
 
+/** The sky as the driver sees it, sharper than the one that gives the light. */
+export function skyDome(a: Assets, mood: Mood) {
+  const { r, g, b } = a.sky.horizon;
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { map: { value: a.view }, tint: { value: new THREE.Color(mood.tint).multiplyScalar(mood.skyLight) }, low: { value: new THREE.Vector3(r, g, b).multiplyScalar(mood.skyLight) } },
+    vertexShader: "varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform sampler2D map; uniform vec3 tint, low; varying vec3 way;
+      void main() {
+        vec3 d = normalize(way);
+        float up = asin(clamp(d.y, -1.0, 1.0)) * 0.63662;
+        vec3 v = pow(textureLod(map, vec2(atan(d.z, d.x) * 0.159155 + 0.5, clamp(1.0 - up, 0.0, 0.998)), 0.0).rgb, vec3(2.2));
+        gl_FragColor = vec4(mix(low, v / (1.001 - v) * tint, smoothstep(0.0, 0.05, up)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  a.view.flipY = false;
+  a.view.needsUpdate = true;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 16), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
 export function waterMaterial(a: Assets, mood: Mood) {
   const uniforms = { ...shared(a, mood), time: { value: 0 } };
   const material = shaped(new THREE.MeshStandardMaterial({ metalness: 0 }), uniforms, "uniform float time;",

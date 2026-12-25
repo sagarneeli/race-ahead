@@ -49,9 +49,18 @@ async function sky(name: Mood["sky"], tint: THREE.Color) {
   return { map, horizon: new THREE.Color(...(mean as [number, number, number])), sun: new THREE.Vector3(Math.cos(around) * Math.cos(up), Math.sin(up), Math.sin(around) * Math.cos(up)) };
 }
 
-/** The car's parts, as plain numbers at their real size. */
-async function car() {
-  const file = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(at("car.glb"));
+/** The sky that the driver sees: only the half above the horizon, still squeezed. */
+async function viewOf(name: Mood["sky"]) {
+  const t = await new THREE.TextureLoader().loadAsync(at(`view-${name}.webp`));
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/** The shapes in a model file, as plain numbers at their real size. */
+async function shapes(name: string) {
+  const file = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(at(name + ".glb"));
   file.scene.updateMatrixWorld(true);
   const parts: Record<string, THREE.BufferGeometry> = {};
   file.scene.traverse((o) => {
@@ -59,7 +68,7 @@ async function car() {
     if (!mesh.isMesh) return;
     const g = new THREE.BufferGeometry().setIndex(mesh.geometry.index);
     for (const [name, a] of Object.entries(mesh.geometry.attributes)) {
-      const size = name === "position" || name === "normal" ? 3 : 4;
+      const size = name === "uv" ? 2 : name.startsWith("_") ? 4 : 3;
       const out = new Float32Array(a.count * size);
       for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k);
       g.setAttribute(name.replace(/^_/, ""), new THREE.BufferAttribute(out, size));
@@ -99,9 +108,13 @@ function noise() {
 
 async function loadAll(mood: Mood) {
   const names = ["asphalt", "grass", "forest", "rock"] as const;
-  const [parts, light, ...maps] = await Promise.all([car(), sky(mood.sky, new THREE.Color(mood.tint)), ...names.flatMap((n) => [texture(n), texture(n + "-normal", false)])]);
+  const [parts, plants, light, view, fir, firFar, leaf, leafFar, tuft, shrub, ...maps] = await Promise.all([
+    shapes("car"), shapes("trees"), sky(mood.sky, new THREE.Color(mood.tint)), viewOf(mood.sky),
+    ...["fir", "fir-far", "leaf", "leaf-far", "tuft", "shrub"].map((n) => texture(n)),
+    ...names.flatMap((n) => [texture(n), texture(n + "-normal", false)]),
+  ]);
   const ground = Object.fromEntries(names.map((n, i) => [n, { color: maps[i * 2], normal: maps[i * 2 + 1] }]));
-  return { car: parts, sky: light, noise: noise(), ground: ground as Record<(typeof names)[number], { color: THREE.Texture; normal: THREE.Texture }> };
+  return { car: parts, plants, pictures: { fir, firFar, leaf, leafFar, tuft, shrub }, view, sky: light, noise: noise(), ground: ground as Record<(typeof names)[number], { color: THREE.Texture; normal: THREE.Texture }> };
 }
 export type Assets = Awaited<ReturnType<typeof loadAll>>;
 export const loadAssets = loadAll;

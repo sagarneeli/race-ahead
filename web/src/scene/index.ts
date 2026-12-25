@@ -9,7 +9,7 @@ import { type Mood, moodOf, readCode } from "./mood";
 import { QUALITY } from "./quality";
 import { readPoints, road, type RoadPoint, WALL } from "./road";
 import { Grass, horizon, land, rocks, Trees } from "./scenery";
-import { asphaltMaterial, groundMaterial, waterMaterial } from "./surface";
+import { asphaltMaterial, groundMaterial, skyDome, waterMaterial } from "./surface";
 import { falling, Glow, Spray } from "./weather";
 
 export const CAR_COLORS = ["#c01204", "#d08c00", "#063f7c", "#b9bdc2", "#07482e", "#2c1458"];
@@ -37,6 +37,7 @@ export class Scene {
   /** Things that a wet road does not show: the ground itself, and what flies. */
   private unseen: THREE.Object3D[] = [];
   private filmOn = true;
+  private dome: THREE.Mesh;
   private boost = 0;
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private sun: THREE.DirectionalLight;
@@ -68,8 +69,8 @@ export class Scene {
     const { place } = readCode(race.setup.code);
     const seed = race.setup.seed;
     const far = assets.sky.horizon.clone().multiplyScalar(mood.skyLight);
-    this.scene.background = this.scene.environment = assets.sky.map;
-    this.scene.backgroundIntensity = mood.skyLight;
+    this.scene.environment = assets.sky.map;
+    this.scene.add((this.dome = skyDome(assets, mood)));
     this.scene.environmentIntensity = mood.skyLight * mood.fill;
     this.scene.fog = new THREE.FogExp2(far, mood.haze);
     this.sun = new THREE.DirectionalLight(mood.sun.color, mood.sun.power);
@@ -82,8 +83,8 @@ export class Scene {
     const soil = groundMaterial(assets, mood, place);
     const asphalt = asphaltMaterial(assets, mood, place, this.mirror.uniforms);
     const ground = land(points, place, soil, seed);
-    this.trees = new Trees(this.renderer, ground, place, mood, seed);
-    this.grass = new Grass(points, place, mood, seed);
+    this.trees = new Trees(assets, ground, place, mood, seed);
+    this.grass = new Grass(assets, points, ground, place, mood, seed);
     this.cars = new Cars(assets, CAR_COLORS.slice(0, race.cars), mood);
     this.spray = new Spray(mood, far.clone().multiplyScalar(0.8));
     this.glow = new Glow(mood, race.cars);
@@ -178,6 +179,7 @@ export class Scene {
       this.camera.updateProjectionMatrix();
     }
     this.camera.updateMatrixWorld();
+    this.dome.position.copy(this.camera.position);
     // Shadows cover the road ahead, and move in whole steps so they do not shimmer.
     const snap = (v: number) => Math.round(v / 4) * 4;
     const lead = this.showing ? 0 : 30;

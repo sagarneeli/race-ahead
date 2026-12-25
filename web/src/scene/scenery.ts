@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { drawn } from "./assets";
+import type { Assets } from "./assets";
 import type { Mood, Place } from "./mood";
 import { beside, type RoadPoint } from "./road";
 
@@ -84,60 +84,36 @@ export function horizon(place: Place, bounds: { x0: number; x1: number; z0: numb
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: true }));
 }
 
-const shades = (r: () => number, from: [number, number, number], spread: number) => `hsl(${from[0] + (r() - 0.5) * 22} ${from[1] + (r() - 0.5) * 14}% ${Math.max(3, from[2] + (r() - 0.5) * spread)}%)`;
-
-/** One fir branch, or a spray of leaves, seen from above. */
-function foliage(kind: "fir" | "leaf", snow: number) {
-  const r = random(kind === "fir" ? 4 : 5);
-  const map = drawn(256, 256, (g) => {
-    g.lineCap = "round";
-    if (kind === "fir") {
-      const twig = (x: number, y: number, a: number, long: number, deep: number) => {
-        const steps = Math.floor(long / 2.2);
-        for (let i = 0; i < steps; i++) {
-          const t = i / steps;
-          const [px, py] = [x + Math.cos(a) * long * t, y + Math.sin(a) * long * t];
-          for (const s of [-1, 1]) {
-            const b = a + s * (0.75 + r() * 0.4);
-            if (r() < 0.12) continue;
-            const l = (7 + r() * 8) * (1 - t * 0.5);
-            g.strokeStyle = snow && r() < 0.45 ? `hsl(210 20% ${78 + r() * 16}%)` : shades(r, [112, 30, 27], 22);
-            g.lineWidth = 1.7;
-            g.beginPath();
-            g.moveTo(px, py); g.lineTo(px + Math.cos(b) * l, py + Math.sin(b) * l);
-            g.stroke();
-          }
-          if (deep && i % 13 === 5 && t < 0.86) for (const s of [-1, 1]) twig(px, py, a + s * (0.6 + r() * 0.35), (long * (1 - t) * 0.6 + 10) * (0.7 + r() * 0.5), deep - 1);
-        }
-        g.strokeStyle = "#2b2118";
-        g.lineWidth = deep ? 4 : 2;
-        g.beginPath();
-        g.moveTo(x, y); g.lineTo(x + Math.cos(a) * long * 0.9, y + Math.sin(a) * long * 0.9);
-        g.stroke();
-      };
-      twig(128, 254, -Math.PI / 2, 236, 2);
-    } else {
-      for (let i = 0; i < 170; i++) {
-        const [a, d] = [r() * 6.3, Math.sqrt(r()) * 112];
-        g.save();
-        g.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d);
-        g.rotate(r() * 6.3);
-        g.fillStyle = snow && r() < 0.4 ? "hsl(210 20% 86%)" : shades(r, [86, 34, 31], 26);
-        g.beginPath();
-        g.ellipse(0, 0, 11, 5.5, 0, 0, 6.3);
-        g.fill();
-        g.restore();
-      }
-    }
-  });
-  return map;
-}
-
-/** Leaves are lit the same from both sides, or half of them would be black. */
-function leafy(m: THREE.MeshLambertMaterial) {
-  m.onBeforeCompile = (s) => void (s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n normal = normalize(vNormal);"));
+/** Leaves are lit the same from both sides, or half of them would be black.
+ *  Snow lies where a leaf is bright. */
+function leafy(m: THREE.MeshLambertMaterial, snow: number, vertex = (s: string) => s) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.snow = { value: snow };
+    s.vertexShader = vertex(s.vertexShader);
+    s.fragmentShader = "uniform float snow;\n" + s.fragmentShader
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.79, 0.86), snow * smoothstep(0.03, 0.13, diffuseColor.g) * 0.75);`)
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n normal = normalize(vNormal);");
+  };
+  m.customProgramCacheKey = () => "leafy" + vertex("");
   return m;
 }
+/** Soft edges where the picture has several samples for each pixel. */
+const cutout = { side: THREE.DoubleSide, alphaTest: 0.32, alphaToCoverage: true } as const;
+
+/** Turns a far tree towards the camera, and picks one of its two pictures,
+ *  as it is or mirrored. */
+const facing = (s: string) => (s && s
+  .replace("#include <uv_vertex>", `#include <uv_vertex>
+    vec2 chance = fract(instanceMatrix[3].xz * vec2(0.731, 0.519));
+    vMapUv.x = ((chance.x < 0.5 ? uv.x : 1.0 - uv.x) + step(0.5, chance.y)) * 0.5;`)
+  .replace("#include <project_vertex>", `
+    vec3 foot = instanceMatrix[3].xyz;
+    vec2 to = normalize(cameraPosition.xz - foot.xz);
+    vec3 aside = vec3(to.y, 0.0, -to.x);
+    vec4 mvPosition = viewMatrix * vec4(foot + aside * position.x * length(instanceMatrix[0].xyz) + vec3(0.0, position.y * length(instanceMatrix[1].xyz), 0.0), 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    vNormal = (viewMatrix * vec4(normalize(aside * position.x * 0.16 + vec3(to.x, 1.3, to.y) * 0.5), 0.0)).xyz;`)) || "facing";
 
 type Card = { at: THREE.Vector3; right: THREE.Vector3; up: THREE.Vector3; normal: THREE.Vector3; shade: number };
 function cards(list: Card[]) {
@@ -164,53 +140,18 @@ function cards(list: Card[]) {
   return g;
 }
 
-const TREE = { width: 6, height: 11 };
-function tree(kind: "fir" | "leaf") {
-  const r = random(kind === "fir" ? 21 : 22);
-  const list: Card[] = [];
-  if (kind === "fir") {
-    const rows = 19;
-    for (let row = 0; row < rows; row++) {
-      const t = row / rows;
-      const [y, long] = [0.9 + t * 9.2 + (r() - 0.5) * 0.3, (2.5 * (1 - t) ** 0.9 + 0.35) * (0.82 + r() * 0.3)];
-      const count = 7 - Math.floor(t * 3);
-      for (let i = 0; i < count; i++) {
-        const a = ((i + r() * 0.5) / count) * Math.PI * 2 + row * 1.9;
-        const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-        const fall = -0.62 + t * 1.0 + (r() - 0.5) * 0.45;
-        const up = out.clone().setY(fall).normalize().multiplyScalar(long * (0.85 + r() * 0.3));
-        const roll = (r() - 0.5) * 1.7;
-        const right = new THREE.Vector3(-out.z, roll, out.x).normalize().multiplyScalar(long * 0.8 + 0.35);
-        list.push({ at: new THREE.Vector3(0, y, 0), right, up, normal: out.clone().setY(0.75).normalize(), shade: 0.72 + 0.25 * t + r() * 0.2 });
-      }
-    }
-    for (const a of [0, 1.57]) list.push({ at: new THREE.Vector3(0, 9.3, 0), right: new THREE.Vector3(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8), up: new THREE.Vector3(0, 1.7, 0), normal: new THREE.Vector3(0, 1, 0), shade: 1 });
-  } else {
-    for (let i = 0; i < 130; i++) {
-      const d = new THREE.Vector3(r() - 0.5, r() - 0.42, r() - 0.5).normalize();
-      // Several clumps, so that the crown is not a ball.
-      const clump = Math.floor(r() * 5);
-      const middle = [[0, 7.6, 0], [1.1, 6, 0.6], [-1.2, 6.3, 0.3], [0.2, 5.6, -1.2], [-0.2, 4.9, 1]][clump];
-      const wide = 0.75 + r() * 0.75;
-      const at = new THREE.Vector3(middle[0] + d.x * wide, middle[1] + d.y * wide, middle[2] + d.z * wide);
-      const right = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).cross(d).normalize();
-      const up = new THREE.Vector3().crossVectors(right, d.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5))).normalize().multiplyScalar(2);
-      list.push({ at: at.addScaledVector(up, -0.5), right: right.multiplyScalar(2), up, normal: d.clone().setY(d.y + 0.95).normalize(), shade: 0.45 + 0.4 * (d.y * 0.5 + 0.5) + r() * 0.2 });
-    }
-  }
-  const trunk = new THREE.CylinderGeometry(0.05, 0.2, kind === "fir" ? 10 : 6, 6, 1, true).translate(0, kind === "fir" ? 5 : 3, 0);
-  return { leaves: cards(list), trunk };
-}
+/** Half the width and the height of each tree, printed by scripts/plants.mjs. */
+const SIZE = { fir: { wide: 3.69, high: 12.23 }, leaf: { wide: 4.51, high: 9.52 } };
 
-/** Trees along the track. Close ones are made of branches. The rest are
- *  pictures of the same tree, taken here once. */
+/** Trees along the track. Close ones have a trunk and clumps of leaves. The
+ *  rest are pictures of the same tree (see scripts/plants.mjs). */
 export class Trees {
   readonly group = new THREE.Group();
   private kinds: { near: THREE.InstancedMesh; trunk: THREE.InstancedMesh; far: THREE.InstancedMesh; places: { at: THREE.Vector3; matrix: THREE.Matrix4; tint: THREE.Color }[] }[] = [];
   private most = 0;
   private from = new THREE.Vector3(1e9, 0, 0);
 
-  constructor(renderer: THREE.WebGLRenderer, ground: ReturnType<typeof land>, place: Place, mood: Mood, seed: number) {
+  constructor(assets: Assets, ground: ReturnType<typeof land>, place: Place, mood: Mood, seed: number) {
     const r = random(seed + 1);
     const { x0, x1, z0, z1 } = ground.bounds;
     const count = { coast: 1500, forest: 5200, mountain: 1900 }[place];
@@ -226,7 +167,7 @@ export class Trees {
       if (r() * 2.4 > wood) continue;
       const { y, away } = ground.height(x, z);
       if (away < 10 || r() < (away - 60) / 330 || y < ground.sea + 1.5) continue;
-      const size = (0.75 + r() * 0.75) * (place === "mountain" ? 0.8 : 1.15);
+      const size = (0.75 + r() * 0.75) * (place === "mountain" ? 0.75 : 1.05);
       spin.setFromAxisAngle(up, r() * 6.3);
       const at = new THREE.Vector3(x, y - 0.25, z);
       const matrix = new THREE.Matrix4().compose(at, spin, new THREE.Vector3(size, size * (0.85 + r() * 0.4), size));
@@ -234,22 +175,16 @@ export class Trees {
       places[r() < firs ? 0 : 1].push({ at, matrix, tint: new THREE.Color(v * (0.92 + r() * 0.16), v, v * (0.88 + r() * 0.15)) });
       planted++;
     }
-    const bark = new THREE.MeshLambertMaterial({ color: mood.wet ? "#1b1510" : "#33281e" });
+    const bark = new THREE.MeshLambertMaterial({ vertexColors: true, color: mood.wet ? "#8a8a8a" : "#ffffff" });
+    const dim = new THREE.Color().setScalar(mood.wet ? 0.85 : 1);
     (["fir", "leaf"] as const).forEach((kind, k) => {
       if (!places[k].length) return;
-      const { leaves, trunk } = tree(kind);
-      const map = foliage(kind, mood.snow);
-      const look = { map, alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true };
-      const picture = photograph(renderer, [new THREE.Mesh(leaves, new THREE.MeshBasicMaterial(look)), new THREE.Mesh(trunk, new THREE.MeshBasicMaterial({ color: bark.color }))]);
-      const flat = cards([0, Math.PI / 2].map((a) => ({ at: new THREE.Vector3(), right: new THREE.Vector3(Math.cos(a) * TREE.width, 0, Math.sin(a) * TREE.width), up: new THREE.Vector3(0, TREE.height, 0), normal: new THREE.Vector3(0, 1, 0), shade: 1 })));
-      flat.deleteAttribute("color");
-      // Undo the hanging tip: a picture of a tree stands straight.
-      const p = flat.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) if (p.getY(i) > 1) p.setY(i, TREE.height);
-      const dim = new THREE.Color().setScalar(mood.wet ? 0.95 : 1.1);
-      const near = new THREE.InstancedMesh(leaves, leafy(new THREE.MeshLambertMaterial({ ...look, color: dim })), 260);
-      const stems = new THREE.InstancedMesh(trunk, bark, 260);
-      const far = new THREE.InstancedMesh(flat, leafy(new THREE.MeshLambertMaterial({ map: picture, alphaTest: 0.35, side: THREE.DoubleSide, color: dim })), places[k].length);
+      const [cards, wood] = [assets.plants[kind + "-cards"], assets.plants[kind + "-wood"]];
+      const { wide, high } = SIZE[kind];
+      const flat = new THREE.PlaneGeometry(wide * 2, high).translate(0, high / 2, 0);
+      const near = new THREE.InstancedMesh(cards, leafy(new THREE.MeshLambertMaterial({ map: assets.pictures[kind], color: dim, ...cutout }), mood.snow), 260);
+      const stems = new THREE.InstancedMesh(wood, bark, 260);
+      const far = new THREE.InstancedMesh(flat, leafy(new THREE.MeshLambertMaterial({ map: assets.pictures[`${kind}Far`], color: dim, ...cutout }), mood.snow, facing), places[k].length);
       for (const mesh of [near, stems, far]) mesh.frustumCulled = false;
       near.castShadow = stems.castShadow = true;
       near.setColorAt(0, dim);
@@ -296,49 +231,20 @@ export class Trees {
   }
 }
 
-/** A see-through picture of some meshes from the side. */
-function photograph(renderer: THREE.WebGLRenderer, what: THREE.Mesh[]) {
-  const target = new THREE.WebGLRenderTarget(256, 470, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.NoColorSpace, type: THREE.HalfFloatType });
-  const camera = new THREE.OrthographicCamera(-TREE.width / 2, TREE.width / 2, TREE.height, 0, -10, 10);
-  const scene = new THREE.Scene();
-  scene.add(...what);
-  const old = { tone: renderer.toneMapping, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.setClearColor("#0c1a0c", 0);
-  renderer.setRenderTarget(target);
-  renderer.clear();
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  renderer.toneMapping = old.tone;
-  renderer.setClearColor(old.color, old.alpha);
-  return target.texture;
-}
-
 /** Tufts of grass at the roadside, in groups so that only close ones draw. */
 export class Grass {
   readonly group = new THREE.Group();
   private groups: { mesh: THREE.InstancedMesh; at: THREE.Vector3 }[] = [];
+  private bushes: THREE.InstancedMesh[] = [];
   on = true;
 
-  constructor(points: RoadPoint[], place: Place, mood: Mood, seed: number) {
+  constructor(assets: Assets, points: RoadPoint[], ground: ReturnType<typeof land>, place: Place, mood: Mood, seed: number) {
     const r = random(seed + 3);
-    const hue: [number, number, number] = place === "mountain" ? [62, 26, 30] : place === "coast" ? [76, 34, 32] : [84, 32, 34];
-    const map = drawn(128, 128, (g) => {
-      for (let i = 0; i < 70; i++) {
-        const x = 14 + r() * 100;
-        const tall = 45 + r() * 78;
-        const lean = (r() - 0.5) * 46;
-        g.fillStyle = mood.snow && r() < 0.4 ? "#dfe6ee" : shades(r, hue, 20);
-        g.beginPath();
-        g.moveTo(x - 2.4, 128);
-        g.quadraticCurveTo(x, 128 - tall * 0.6, x + lean, 128 - tall);
-        g.quadraticCurveTo(x + 2, 128 - tall * 0.5, x + 2.4, 128);
-        g.fill();
-      }
-    });
+    const tone = new THREE.Color({ coast: "#fff3c8", forest: "#dfe8cc", mountain: "#ffeec4" }[place]);
     const up = new THREE.Vector3(0, 1, 0);
     const tuft = cards([0.3, 1.9].map((a) => ({ at: new THREE.Vector3(0, -0.04, 0), right: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), up: new THREE.Vector3(0, 0.55, 0), normal: up, shade: 1 })));
-    const material = leafy(new THREE.MeshLambertMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide, vertexColors: true }));
+    tuft.deleteAttribute("color");
+    const material = leafy(new THREE.MeshLambertMaterial({ map: assets.pictures.tuft, color: tone, ...cutout }), mood.snow);
     const chunk = 24;
     for (let c = 0; c < points.length; c += chunk) {
       const mesh = new THREE.InstancedMesh(tuft, material, chunk * 14);
@@ -359,9 +265,31 @@ export class Grass {
       this.groups.push({ mesh, at: mesh.boundingSphere!.center });
       this.group.add(mesh);
     }
+    // Bushes stand behind the rail, singly and in groups.
+    const bushes = leafy(new THREE.MeshLambertMaterial({ map: assets.pictures.shrub, ...cutout }), mood.snow);
+    for (const view of [0, 1]) {
+      const shape = cards([0.2, 1.3, 2.3].map((a) => ({ at: new THREE.Vector3(0, -0.05, 0), right: new THREE.Vector3(Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4), up: new THREE.Vector3(0, 2.4, 0), normal: up, shade: 1 })));
+      shape.deleteAttribute("color");
+      const uv = shape.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + view) / 2);
+      const mesh = new THREE.InstancedMesh(shape, bushes, { coast: 260, forest: 420, mountain: 160 }[place]);
+      const m = new THREE.Matrix4();
+      const spin = new THREE.Quaternion();
+      for (let i = 0; i < mesh.count; i++) {
+        const p = points[Math.floor((((i * 7) % mesh.count) / mesh.count + r() * 0.01) * points.length) % points.length];
+        const [x, , z] = beside(p, (r() < 0.5 ? 1 : -1) * (p.width / 2 + 5.5 + r() ** 2 * 16), 0);
+        const { y, away } = ground.height(x, z);
+        const size = away < 5 || y < ground.sea + 0.8 ? 0 : 0.5 + r() * 0.6;
+        mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), spin.setFromAxisAngle(up, r() * 6.3), new THREE.Vector3(size, size, size)));
+      }
+      mesh.frustumCulled = false;
+      this.bushes.push(mesh);
+      this.group.add(mesh);
+    }
   }
 
   look(eye: THREE.Vector3) {
+    for (const b of this.bushes) b.visible = this.on;
     for (const g of this.groups) g.mesh.visible = this.on && g.at.distanceToSquared(eye) < 95 * 95;
   }
 }

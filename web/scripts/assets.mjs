@@ -159,9 +159,21 @@ for (const [id, name] of [["kloofendal_48d_partly_cloudy_puresky", "clear"], ["k
   await sharp(out, { raw: { width, height, channels: 3 } }).webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(TO + "sky-" + name + ".webp");
 }
 console.log("suns", JSON.stringify(suns));
+
+// What the driver sees of the same skies: sharper, and only above the horizon.
+for (const [id, name] of [["kloofendal_48d_partly_cloudy_puresky", "clear"], ["kloppenheim_06_puresky", "dusk"], ["overcast_soil_puresky", "overcast"]]) {
+  const file = await readFile(FROM + `sky4k/${id}.hdr`);
+  const { data, width, height } = new HDRLoader().setDataType(THREE.FloatType).parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+  const rows = height / 2;
+  const out = Buffer.alloc(width * rows * 3);
+  for (let i = 0; i < width * rows; i++) for (let k = 0; k < 3; k++) { const x = data[i * 4 + k]; out[i * 3 + k] = Math.round(255 * Math.min(0.985, (x / (1 + x)) ** (1 / 2.2))); }
+  const { size } = await sharp(out, { raw: { width, height: rows, channels: 3 } }).webp({ quality: 84, effort: 6, smartSubsample: true }).toFile(TO + "view-" + name + ".webp");
+  console.log("view", name, width, rows, Math.round(size / 1000) + " kB");
+}
 await writeFile(TO + "CREDITS.md", `# Credits
 
 - Car: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). From [glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept). Changed: logos and textures removed, geometry simplified, colours replaced.
 - Ground: [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Forrest Ground 01](https://polyhaven.com/a/forrest_ground_01) and [Rock Face 03](https://polyhaven.com/a/rock_face_03) from Poly Haven, CC0.
 - Skies: [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06_puresky) and [Overcast Soil](https://polyhaven.com/a/overcast_soil_puresky) from Poly Haven, CC0.
+- Plants: [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) and [Shrub 02](https://polyhaven.com/a/shrub_02) from Poly Haven, CC0. Changed: turned into pictures and light meshes (scripts/plants.mjs).
 `);

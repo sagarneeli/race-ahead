@@ -17,7 +17,8 @@ export class Quality {
   }
   watch(frames: Frames) {
     if (--this.wait > 0 || this.level === QUALITY.length - 1) return;
-    if (frames.recentLate(90) > 0.03) {
+    // One hiccup makes three or four late pictures. More than that is a slow phone.
+    if (frames.recentLate(90) > 0.06) {
       this.apply(++this.level);
       this.wait = 150; // let the new level settle first
     }
