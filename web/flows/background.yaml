@@ -1,0 +1,42 @@
+appId: io.github.sagarneeli.raceahead
+name: Leaving during a race pauses it
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Race now"
+    timeout: 180000
+- tapOn: "Race now"
+- extendedWaitUntil:
+    visible: "Pause"
+    timeout: 180000
+- takeScreenshot: racing
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Paused"
+    timeout: 30000
+- tapOn: "Resume"
+- extendedWaitUntil:
+    notVisible: "Paused"
+    timeout: 30000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # Back pauses a race and closes what is open. It leaves the app only from the menu.
+      - back
+      - extendedWaitUntil:
+          visible: "Paused"
+          timeout: 30000
+      - back
+      - extendedWaitUntil:
+          notVisible: "Paused"
+          timeout: 30000
+      - back
+      - tapOn: "Home"
+      - tapOn: "Settings"
+      - assertVisible: "Steering help"
+      - back
+      - assertVisible: "Race now"

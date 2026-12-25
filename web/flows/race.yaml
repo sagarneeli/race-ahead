@@ -1,0 +1,21 @@
+appId: io.github.sagarneeli.raceahead
+name: A lap can be driven to the finish
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Race now"
+    timeout: 180000
+# With steering help the car drives itself, because gas is always on.
+- tapOn: "Settings"
+- tapOn: "Steering help"
+- tapOn: "Back"
+- tapOn: "Harbor Loop.*"
+- tapOn: "Time trial"
+- extendedWaitUntil:
+    visible: "Drive again"
+    timeout: 900000
+- assertVisible: "Steering help or slower speed was on.*"
+- takeScreenshot: finished
+- tapOn: "Home"
+- assertVisible: "Race now"

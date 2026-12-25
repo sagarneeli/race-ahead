@@ -1,0 +1,20 @@
+appId: io.github.sagarneeli.raceahead
+name: A track link opens in the app
+tags:
+  # iOS links need a paid developer account.
+  - android
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Race now"
+    timeout: 180000
+- openLink: "https://race-ahead.vercel.app/t/029c000001"
+- extendedWaitUntil:
+    visible: "Race now"
+    timeout: 180000
+- assertVisible: "Harbor Loop.*"
+- openLink: "https://race-ahead.vercel.app/t/amk8000009"
+- extendedWaitUntil:
+    visible: "Shared track.*"
+    timeout: 180000
