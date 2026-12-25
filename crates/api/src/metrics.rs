@@ -18,6 +18,8 @@ pub struct Metrics {
     /// Laps sent, by what became of them.
     pub laps: IntCounterVec,
     pub replay_seconds: Histogram,
+    /// Descriptions read by "ai", or why common words were used.
+    pub descriptions: IntCounterVec,
 }
 
 impl Metrics {
@@ -41,12 +43,18 @@ impl Metrics {
             HistogramOpts::new("replay_seconds", "Time to replay a lap.").buckets(seconds),
         )
         .expect("valid metric");
+        let descriptions = IntCounterVec::new(
+            Opts::new("descriptions_total", "Track descriptions, by how they were read."),
+            &["outcome"],
+        )
+        .expect("valid metric");
         let registry = Registry::new();
+        registry.register(Box::new(descriptions.clone())).expect("registered once");
         registry.register(Box::new(requests.clone())).expect("registered once");
         registry.register(Box::new(request_seconds.clone())).expect("registered once");
         registry.register(Box::new(laps.clone())).expect("registered once");
         registry.register(Box::new(replay_seconds.clone())).expect("registered once");
-        Self { registry, requests, request_seconds, laps, replay_seconds }
+        Self { registry, requests, request_seconds, laps, replay_seconds, descriptions }
     }
 }
 

@@ -1,6 +1,8 @@
 //! The leaderboard server. It replays every lap and trusts only its own time.
 
+mod ai;
 mod boards;
+mod describe;
 mod error;
 mod laps;
 mod limits;
@@ -20,6 +22,7 @@ use tower_http::cors::CorsLayer;
 
 pub use boards::tidy;
 
+use ai::Ai;
 use error::ApiError;
 use limits::{Replays, Visits};
 use metrics::Metrics;
@@ -34,6 +37,17 @@ pub struct Config {
     pub replay_queue: usize,
     /// Seconds since 1970.
     pub clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+    /// Without this, descriptions are read by common words only.
+    pub model: Option<ModelConfig>,
+    /// Descriptions the model may read in a day, across all visitors.
+    pub daily_descriptions: u32,
+}
+
+pub struct ModelConfig {
+    pub url: String,
+    pub key: String,
+    /// Tried in order when one is unavailable.
+    pub models: Vec<String>,
 }
 
 pub type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -44,6 +58,7 @@ pub(crate) struct AppState {
     visits: Visits,
     replays: Replays,
     metrics: Metrics,
+    ai: Option<Ai>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 
@@ -72,6 +87,7 @@ pub async fn app(config: Config) -> Result<(Router, PgPool), Failure> {
         visits: Visits::default(),
         replays: Replays::new(config.replay_workers, config.replay_queue),
         metrics: Metrics::new(),
+        ai: config.model.map(|m| Ai::new(m, config.daily_descriptions)),
         clock: config.clock,
     });
     let router = Router::new()
@@ -81,6 +97,7 @@ pub async fn app(config: Config) -> Result<(Router, PgPool), Failure> {
         .route("/v1/laps", post(laps::send))
         .route("/v1/laps/{id}", get(laps::ghost))
         .route("/v1/players/me", delete(players::forget))
+        .route("/v1/tracks/describe", post(describe::describe))
         .fallback(|| async { ApiError::NotFound })
         .layer(middleware::from_fn_with_state(state.clone(), metrics::record))
         .layer(cors)

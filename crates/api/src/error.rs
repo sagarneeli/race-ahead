@@ -10,6 +10,8 @@ pub enum ApiError {
     /// The track's board is not open.
     Closed,
     Name,
+    /// A description that is empty or too long.
+    Text,
     NotFound,
     /// Seconds until this visitor may try again.
     TooMany(u64),
@@ -48,6 +50,7 @@ impl ApiError {
             Self::Lap(Refused::NotFinished) => "not_finished",
             Self::Closed => "closed",
             Self::Name => "name",
+            Self::Text => "text",
             Self::NotFound => "not_found",
             Self::TooMany(_) => "too_many",
             Self::Busy => "busy",
@@ -60,7 +63,9 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, wait) = match self {
-            Self::Lap(_) | Self::Closed | Self::Name => (StatusCode::UNPROCESSABLE_ENTITY, None),
+            Self::Lap(_) | Self::Closed | Self::Name | Self::Text => {
+                (StatusCode::UNPROCESSABLE_ENTITY, None)
+            }
             Self::NotFound => (StatusCode::NOT_FOUND, None),
             Self::TooMany(seconds) => (StatusCode::TOO_MANY_REQUESTS, Some(seconds)),
             Self::Busy => (StatusCode::SERVICE_UNAVAILABLE, Some(3)),

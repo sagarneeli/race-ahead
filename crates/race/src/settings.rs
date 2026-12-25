@@ -48,6 +48,26 @@ const LETTERS: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 const SCENERY: [Scenery; 3] = [Scenery::Coast, Scenery::Forest, Scenery::Mountain];
 const WEATHER: [Weather; 4] = [Weather::Clear, Weather::Rain, Weather::Fog, Weather::Snow];
 const TIME: [Time; 3] = [Time::Day, Time::Dusk, Time::Night];
+/// The names of the choices, in the order above.
+pub const SCENERY_NAMES: [&str; 3] = ["coast", "forest", "mountain"];
+pub const WEATHER_NAMES: [&str; 4] = ["clear", "rain", "fog", "snow"];
+pub const TIME_NAMES: [&str; 3] = ["day", "dusk", "night"];
+
+impl Scenery {
+    pub fn named(name: &str) -> Option<Scenery> {
+        SCENERY_NAMES.iter().position(|n| *n == name).map(|i| SCENERY[i])
+    }
+}
+impl Weather {
+    pub fn named(name: &str) -> Option<Weather> {
+        WEATHER_NAMES.iter().position(|n| *n == name).map(|i| WEATHER[i])
+    }
+}
+impl Time {
+    pub fn named(name: &str) -> Option<Time> {
+        TIME_NAMES.iter().position(|n| *n == name).map(|i| TIME[i])
+    }
+}
 
 impl TrackCode {
     /// Ten characters: 18 bits of settings, then the seed.

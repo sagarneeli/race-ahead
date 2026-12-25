@@ -3,6 +3,7 @@
 
 pub mod adapt;
 pub mod car;
+pub mod describe;
 pub mod lap;
 pub mod line;
 pub mod math;
@@ -14,6 +15,7 @@ pub mod world;
 
 pub use adapt::{adapt, Change};
 pub use car::{Car, CarKind, Figures};
+pub use describe::{read_description, Reading};
 pub use lap::{replay, Input, Lap, LapTime, Refused, MAX_BYTES, MAX_TICKS};
 pub use settings::{Scenery, Settings, Time, TrackCode, Weather, BUILT_IN};
 pub use track::{build, Point, Track};

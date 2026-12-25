@@ -36,6 +36,9 @@ async fn nothing_private_is_logged() {
     let id = s.lap(77, lap).await.json()["id"].as_str().unwrap().to_owned();
     s.lap(77, b"nonsense".to_vec()).await;
     s.get(&format!("/v1/laps/{id}")).await;
+    let words = axum::http::Request::post("/v1/tracks/describe");
+    let words = s.send(words.body(r#"{"text":"grandmother's snowy lane"}"#.into()).unwrap()).await;
+    assert_eq!(words.status, 200);
     // The database goes away, so that errors are logged too.
     s.pool.close().await;
     assert_eq!(s.lap(77, drive(HARBOR, 0.7).encode()).await.status, 503);
@@ -44,7 +47,9 @@ async fn nothing_private_is_logged() {
 
     let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     assert!(text.contains("/v1/laps") && text.contains("200"));
-    for private in [key(77).as_str(), "203.0.113.77", "Swift Heron", "38-15-42", id.as_str()] {
+    for private in
+        [key(77).as_str(), "203.0.113.77", "Swift Heron", "38-15-42", id.as_str(), "grandmother"]
+    {
         assert!(!text.contains(private) && !metrics.contains(private), "{private} was logged");
     }
 }

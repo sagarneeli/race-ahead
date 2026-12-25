@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
-use api::{app, Config};
+use api::{app, Config, ModelConfig};
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderName, Request};
 use axum::Router;
@@ -46,6 +46,14 @@ impl Reply {
 
 /// A server with its own empty database.
 pub async fn server(replay_workers: usize, replay_queue: usize) -> Server {
+    server_with(replay_workers, replay_queue, None).await
+}
+
+pub async fn server_with(
+    replay_workers: usize,
+    replay_queue: usize,
+    model: Option<ModelConfig>,
+) -> Server {
     let postgres = GenericImage::new("postgres", "19.0")
         .with_exposed_port(5432.tcp())
         .with_wait_for(WaitFor::message_on_stderr("listening on IPv4 address"))
@@ -63,6 +71,8 @@ pub async fn server(replay_workers: usize, replay_queue: usize) -> Server {
         replay_workers,
         replay_queue,
         clock: Arc::new(move || clock.load(Ordering::Relaxed)),
+        model,
+        daily_descriptions: 5,
     })
     .await
     .unwrap();

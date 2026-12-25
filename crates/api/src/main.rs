@@ -3,7 +3,7 @@ use std::net::{Ipv6Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use api::{app, tidy, Config, Failure};
+use api::{app, tidy, Config, Failure, ModelConfig};
 use tokio::signal::unix::{signal, SignalKind};
 use tracing_subscriber::EnvFilter;
 
@@ -24,6 +24,15 @@ fn main() -> Result<(), Failure> {
     }
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt().json().with_env_filter(filter).init();
+    let key = setting("OPENROUTER_API_KEY", "");
+    let model = (!key.is_empty()).then(|| ModelConfig {
+        url: setting("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        key,
+        models: setting("OPENROUTER_MODEL", "z-ai/glm-5.3:free,google/gemma-4-31b-it:free")
+            .split(',')
+            .map(|m| m.trim().to_owned())
+            .collect(),
+    });
     let config = Config {
         database_url: std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?,
         // The last two are the Android and iOS apps.
@@ -38,6 +47,8 @@ fn main() -> Result<(), Failure> {
         replay_workers: setting("REPLAY_WORKERS", "2").parse()?,
         replay_queue: setting("REPLAY_QUEUE", "8").parse()?,
         clock: Arc::new(now),
+        model,
+        daily_descriptions: setting("DESCRIBE_DAILY_LIMIT", "5").parse()?,
     };
     serve(port, config)
 }

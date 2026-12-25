@@ -107,6 +107,20 @@ pub fn track_points(code: &str) -> Result<Vec<f32>, JsError> {
     Ok(track_from(code)?.points.iter().flat_map(row).map(|v| v as f32).collect())
 }
 
+/// What common words say about a track: seven numbers in the order of the
+/// settings, how many of the words were understood, and the words left over.
+#[wasm_bindgen(js_name = readDescription)]
+pub fn read_words(text: &str) -> Vec<JsValue> {
+    let read = read_description(text);
+    let s = read.settings;
+    let choices =
+        [s.scenery as u8, s.weather as u8, s.time as u8, s.length, s.hills, s.corners, s.width];
+    let mut out: Vec<JsValue> = choices.into_iter().map(JsValue::from).collect();
+    out.push(JsValue::from(read.understood.len()));
+    out.extend(read.left_over.iter().map(|w| JsValue::from_str(w)));
+    out
+}
+
 #[wasm_bindgen(js_name = dailyCode)]
 pub fn daily_code(year: u16, month: u8, day: u8) -> String {
     TrackCode::daily(year, month, day).to_text()
