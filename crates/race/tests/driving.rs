@@ -104,6 +104,24 @@ fn contacts_separate_cars() {
 }
 
 #[test]
+fn cars_touch_where_their_bodies_are() {
+    let mode = Mode::Race { laps: 1, rivals: Rivals::Medium };
+    let apart = |ahead: f64, beside: f64| {
+        let mut w = World::new(build(&code(3)), CarKind::Swift, mode, 1);
+        w.put(0, 200.0, -beside / 2.0, 0.0);
+        w.put(1, 200.0 + ahead, beside / 2.0, 0.0);
+        for _ in 0..60 {
+            w.step(Input::default());
+        }
+        let (p, q) = (w.cars()[0].pos, w.cars()[1].pos);
+        ((p[0] - q[0]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+    };
+    let gap = apart(3.0, 0.0);
+    assert!(gap > 4.0, "one car sits inside the back of another, {gap} m apart");
+    assert!((apart(0.0, 2.2) - 2.2).abs() < 0.1, "cars side by side have room");
+}
+
+#[test]
 fn a_bump_never_adds_energy() {
     let mode = Mode::Race { laps: 1, rivals: Rivals::Medium };
     let mut w = World::new(build(&code(3)), CarKind::Swift, mode, 1);

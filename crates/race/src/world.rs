@@ -49,8 +49,10 @@ pub struct Event {
 const COUNTDOWN: u32 = 3 * 120;
 const RUN_UP: f64 = 40.0;
 const ROLLING: f64 = 25.0;
-/// Cars touch when their middles are this close.
-const TOUCH: f64 = 2.4;
+/// A car is two circles, one towards each end. Two cars touch when any of
+/// their circles are this close.
+const TOUCH: f64 = 2.04;
+const ENDS: [f64; 2] = [-1.05, 1.05];
 
 pub struct World {
     track: Arc<Track>,
@@ -176,15 +178,10 @@ impl World {
                 if self.cars[a].finished.is_some() || self.cars[b].finished.is_some() {
                     continue;
                 }
-                let (p, q) = (self.cars[a].pos, self.cars[b].pos);
-                let (dx, dz) = (q[0] - p[0], q[2] - p[2]);
-                let apart = (dx * dx + dz * dz).sqrt();
-                if apart >= TOUCH {
-                    continue;
-                }
+                let Some((dx, dz, long, apart)) = self.closest(a, b) else { continue };
                 // Cars in exactly the same place part along set directions.
-                let (nx, nz) = if apart > 1e-6 {
-                    (dx / apart, dz / apart)
+                let (nx, nz) = if long > 1e-6 {
+                    (dx / long, dz / long)
                 } else {
                     let turn = (a * 6 + b) as f64;
                     (cos(turn), sin(turn))
@@ -207,6 +204,31 @@ impl World {
                 }
             }
         }
+    }
+
+    /// The two most overlapping circles of a pair of cars, if any touch: the way
+    /// that parts them, its length, and how far apart they are. That is negative
+    /// when they have already passed each other.
+    fn closest(&self, a: usize, b: usize) -> Option<(f64, f64, f64, f64)> {
+        let (p, q) = (&self.cars[a], &self.cars[b]);
+        let (dx, dz) = (q.pos[0] - p.pos[0], q.pos[2] - p.pos[2]);
+        let reach = TOUCH + 2.0 * ENDS[1];
+        if dx * dx + dz * dz >= reach * reach {
+            return None;
+        }
+        let (pc, ps, qc, qs) = (cos(p.heading), sin(p.heading), cos(q.heading), sin(q.heading));
+        let mut best: Option<(f64, f64, f64, f64)> = None;
+        for e in ENDS {
+            for f in ENDS {
+                let (x, z) = (dx + f * qc - e * pc, dz + f * qs - e * ps);
+                let long = (x * x + z * z).sqrt();
+                let sign = if x * dx + z * dz < 0.0 { -1.0 } else { 1.0 };
+                if sign * long < best.map_or(TOUCH, |b| b.3) {
+                    best = Some((sign * x, sign * z, long, sign * long));
+                }
+            }
+        }
+        best
     }
 
     /// The player first, then the rivals.

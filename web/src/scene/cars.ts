@@ -1,55 +1,85 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CAR, PER_CAR } from "../engine/game";
-
-function box(w: number, h: number, l: number, x: number, y: number, z: number, color: string, taper = 1) {
-  const g = new THREE.BoxGeometry(l, h, w).toNonIndexed();
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * taper, p.getY(i), p.getZ(i) * (0.5 + taper / 2));
-  g.translate(z, y, x);
-  g.computeVertexNormals();
-  const c = new THREE.Color(color);
-  g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: p.count }, () => [c.r, c.g, c.b]).flat(), 3));
-  g.deleteAttribute("uv");
-  return g;
-}
-
-/** A simple car, about 4.2 m long, facing along x. */
-function shape(body: string) {
-  const parts = [
-    box(1.8, 0.5, 4.2, 0, 0.55, 0, body, 0.96),
-    box(1.5, 0.5, 2.0, 0, 1.03, -0.25, "#1d2730", 0.72),
-    box(1.45, 0.06, 1.3, 0, 1.3, -0.25, body),
-    box(1.7, 0.08, 0.35, 0, 1.12, -1.95, body),
-    box(0.1, 0.4, 0.2, 0.6, 0.95, -1.95, "#1d2730"),
-    box(0.1, 0.4, 0.2, -0.6, 0.95, -1.95, "#1d2730"),
-    box(1.5, 0.14, 0.05, 0, 0.62, 2.1, "#fff6d8"),
-    box(1.5, 0.14, 0.05, 0, 0.66, -2.1, "#e8452f"),
-  ];
-  for (const x of [-0.85, 0.85]) for (const z of [-1.3, 1.35]) {
-    const wheel = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10).toNonIndexed();
-    wheel.rotateX(Math.PI / 2);
-    wheel.translate(z, 0.36, x);
-    wheel.deleteAttribute("uv");
-    wheel.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(wheel.attributes.position.count * 3).fill(0.03), 3));
-    parts.push(wheel);
-  }
-  return mergeGeometries(parts);
-}
+import type { Assets } from "./assets";
+import { drawn } from "./assets";
+import type { Mood } from "./mood";
 
 const angle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+/** Hubs from scripts/assets.mjs: forward, up, right. */
+const HUBS: [number, number, number][] = [[1.38, 0.357, -0.88], [1.38, 0.357, 0.88], [-1.222, 0.357, -0.895], [-1.222, 0.357, 0.895]];
+const RADIUS = 0.357;
+/** The wheels of the model stand out past its body. */
+const SLIM = new THREE.Vector3(1, 1, 0.76);
+const NEAR = 11;
+
+/** Every vertex says how it looks: metal, rough, painted, and which light it
+ *  belongs to. One material can then draw the whole car. */
+function shell(mood: Mood) {
+  const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.lamps = { value: mood.lamps };
+    s.vertexShader = "attribute vec4 tint; attribute vec4 look; attribute vec4 paint; varying vec3 vTint; varying vec4 vLook; varying vec4 vPaint;\n" +
+      s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vTint = tint.rgb * tint.rgb; vLook = look; vPaint = paint;");
+    s.fragmentShader = "uniform float lamps; varying vec3 vTint; varying vec4 vLook; varying vec4 vPaint;\n" + s.fragmentShader
+      .replace("#include <map_fragment>", "diffuseColor.rgb = vTint * mix(vec3(1.0), vPaint.rgb, vLook.b);")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vLook.g;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vLook.r;")
+      .replace("#include <emissivemap_fragment>", `
+        float head = step(0.25, vLook.a) * step(vLook.a, 0.4); float tail = step(0.6, vLook.a) * step(vLook.a, 0.72);
+        totalEmissiveRadiance = vec3(1.0, 0.95, 0.85) * head * (0.5 + 5.0 * lamps) + vec3(1.0, 0.012, 0.006) * tail * (0.2 + 0.9 * lamps + 2.4 * vPaint.a);`)
+      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= vLook.b;");
+  };
+  return m;
+}
+
+export type Placed = ReturnType<typeof Cars.at> & { brake: number };
+
 export class Cars {
   readonly group = new THREE.Group();
-  private turn = new THREE.Euler(0, 0, 0, "YZX");
+  readonly placed: Placed[] = [];
+  private body: Record<"near" | "far", { body: THREE.InstancedMesh; glass: THREE.InstancedMesh; wheel: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute }>;
+  private shade: THREE.InstancedMesh;
+  private caster: THREE.InstancedMesh;
+  private colors: THREE.Color[];
+  private spin: number[];
+  private steer: number[];
+  private speeds: number[];
+  private brakes: number[];
 
-  constructor(colors: string[]) {
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const color of colors) {
-      const mesh = new THREE.Mesh(shape(color), material);
-      mesh.castShadow = true;
-      this.group.add(mesh);
-    }
+  constructor(assets: Assets, colors: string[], mood: Mood) {
+    this.colors = colors.map((c) => new THREE.Color(c));
+    const n = colors.length;
+    [this.spin, this.steer, this.speeds, this.brakes] = Array.from({ length: 4 }, () => Array<number>(n).fill(0));
+    const material = shell(mood);
+    const glass = new THREE.MeshStandardMaterial({ color: "#06080a", metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.82 });
+    const make = (level: "near" | "far") => {
+      const paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+      const wheelPaint = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 4);
+      const body = new THREE.InstancedMesh(assets.car["body-" + level].clone().setAttribute("paint", paint), material, n);
+      const windows = new THREE.InstancedMesh(assets.car["glass-" + level], glass, n);
+      const wheel = new THREE.InstancedMesh(assets.car["wheel-" + level].clone().setAttribute("paint", wheelPaint), material, n * 4);
+      body.receiveShadow = level === "near";
+      windows.renderOrder = 1;
+      for (const mesh of [body, windows, wheel]) {
+        mesh.frustumCulled = false;
+        this.group.add(mesh);
+      }
+      return { body, glass: windows, wheel, paint };
+    };
+    this.body = { near: make("near"), far: make("far") };
+    // A soft shadow right under the car, even without sun.
+    const soft = drawn(64, 128, (g) => {
+      g.filter = "blur(5px)";
+      g.fillStyle = "#000";
+      g.fillRect(10, 11, 44, 106);
+    });
+    this.shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.3, 5.8).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n);
+    // The simple body casts every shadow. Nobody sees the difference.
+    this.caster = new THREE.InstancedMesh(assets.car["body-far"], new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), n);
+    this.caster.castShadow = true;
+    this.shade.frustumCulled = this.caster.frustumCulled = false;
+    this.group.add(this.shade, this.caster);
   }
 
   /** Where a car is, `t` of the way between two steps. */
@@ -59,12 +89,53 @@ export class Cars {
     return { x: mix(CAR.x), y: mix(CAR.y), z: mix(CAR.z), heading: angle(before[o + CAR.heading], now[o + CAR.heading], t), slope: mix(CAR.slope), bank: mix(CAR.bank), speed: mix(CAR.speed), slide: mix(CAR.slide) };
   }
 
-  draw(before: Float32Array, now: Float32Array, t: number) {
-    this.group.children.forEach((mesh, i) => {
+  private turn = new THREE.Euler(0, 0, 0, "YZX");
+  private spot = new THREE.Matrix4();
+  private part = new THREE.Matrix4();
+  private wheelTurn = new THREE.Euler(0, 0, 0, "YZX");
+
+  draw(before: Float32Array, now: Float32Array, t: number, passed: number, eye: THREE.Vector3) {
+    const used = { near: 0, far: 0 };
+    for (let i = 0; i < this.colors.length; i++) {
       const c = Cars.at(before, now, i, t);
-      mesh.position.set(c.x, c.y, c.z);
-      // Bodies lean out of a slide a little.
-      mesh.rotation.copy(this.turn.set(c.bank + c.slide * 0.012, -c.heading, Math.atan(c.slope)));
-    });
+      const o = i * PER_CAR;
+      const turning = Math.atan2(Math.sin(now[o + CAR.heading] - before[o + CAR.heading]), Math.cos(now[o + CAR.heading] - before[o + CAR.heading])) * 60;
+      const ease = 1 - Math.exp(-passed * 9);
+      const want = Math.max(-0.5, Math.min(0.5, Math.atan2(2.6 * turning, Math.max(6, c.speed)) - Math.atan2(c.slide, Math.max(8, c.speed)) * 0.8));
+      this.steer[i] += (want - this.steer[i]) * ease;
+      this.spin[i] -= (c.speed / RADIUS) * passed;
+      const slower = passed > 0 ? (this.speeds[i] - c.speed) / passed : 0;
+      this.speeds[i] = c.speed;
+      this.brakes[i] += ((slower > 4 ? 1 : 0) - this.brakes[i]) * (1 - Math.exp(-passed * 14));
+      this.placed[i] = { ...c, brake: this.brakes[i] };
+
+      // Bodies lean out of a slide, and dip when they brake.
+      this.spot.makeRotationFromEuler(this.turn.set(c.bank + c.slide * 0.01, -c.heading, Math.atan(c.slope) - this.brakes[i] * 0.012)).setPosition(c.x, c.y + 0.02, c.z);
+      this.caster.setMatrixAt(i, this.spot);
+      this.shade.setMatrixAt(i, this.part.makeRotationFromEuler(this.turn.set(c.bank, -c.heading, Math.atan(c.slope))).setPosition(c.x, c.y + 0.045, c.z));
+      // A car this close to the eye would only hide the race.
+      if (i > 0 && Math.hypot(c.x - eye.x, c.z - eye.z) < 3.6) continue;
+
+      const far = i > 0 && (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2 > NEAR * NEAR ? "far" : "near";
+      const [k, set] = [used[far]++, this.body[far]];
+      set.body.setMatrixAt(k, this.spot);
+      set.glass.setMatrixAt(k, this.spot);
+      set.paint.setXYZW(k, this.colors[i].r, this.colors[i].g, this.colors[i].b, this.brakes[i]);
+      HUBS.forEach((h, w) => {
+        // Wheels on the right are the left one, turned round.
+        const right = w % 2;
+        this.wheelTurn.set(0, (right ? Math.PI : 0) - (w < 2 ? this.steer[i] : 0), right ? -this.spin[i] : this.spin[i]);
+        this.part.makeRotationFromEuler(this.wheelTurn).scale(SLIM).setPosition(...h).premultiply(this.spot);
+        set.wheel.setMatrixAt(k * 4 + w, this.part);
+      });
+    }
+    for (const level of ["near", "far"] as const) {
+      const set = this.body[level];
+      set.body.count = set.glass.count = used[level];
+      set.wheel.count = used[level] * 4;
+      for (const mesh of [set.body, set.glass, set.wheel]) mesh.instanceMatrix.needsUpdate = true;
+      set.paint.needsUpdate = true;
+    }
+    this.shade.instanceMatrix.needsUpdate = this.caster.instanceMatrix.needsUpdate = true;
   }
 }

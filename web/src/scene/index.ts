@@ -1,45 +1,90 @@
 import * as THREE from "three";
 import type { Race } from "../engine/game";
 import { trackPoints } from "../engine/game";
+import { type Assets, loadAssets } from "./assets";
 import { Cars } from "./cars";
+import { type Mood, moodOf, readCode } from "./mood";
 import { QUALITY } from "./quality";
 import { readPoints, road } from "./road";
-import { land, plants } from "./scenery";
-import { falling } from "./weather";
+import { Grass, horizon, land, rocks, Trees } from "./scenery";
+import { asphaltMaterial, groundMaterial, waterMaterial } from "./surface";
+import { falling, Glow, Spray } from "./weather";
 
-export const CAR_COLORS = ["#e8452f", "#f2b632", "#2f6f8f", "#f3efe2", "#3f7d5a", "#7a4b8c"];
+export const CAR_COLORS = ["#c01204", "#d08c00", "#063f7c", "#b9bdc2", "#07482e", "#2c1458"];
 
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
+  /** True on the start screen, where the camera circles the car. */
+  showing = true;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1400);
+  private camera = new THREE.PerspectiveCamera(58, 1, 0.25, 2600);
   private cars: Cars;
-  private rain = falling("rain");
-  private trees: ReturnType<typeof plants>;
-  private sun = new THREE.DirectionalLight("#fff1d6", 2.6);
+  private drops: ReturnType<typeof falling> | undefined;
+  private trees: Trees;
+  private grass: Grass;
+  private spray: Spray;
+  private glow: Glow;
+  private sun: THREE.DirectionalLight;
+  private beam = new THREE.SpotLight("#fff0d8", 0, 95, 0.42, 0.75, 1.35);
+  private sunAt: THREE.Vector3;
+  private ticks: ((time: number) => void)[] = [];
   private look = new THREE.Vector3();
+  private ahead = new THREE.Vector3();
   private heading: number | undefined;
   private lastTime = 0;
+  private swing = 0;
 
-  constructor(private canvas: HTMLCanvasElement, private race: Race) {
+  static async load(canvas: HTMLCanvasElement, race: Race) {
+    const mood = moodOf(race.setup.code);
+    const scene = new Scene(canvas, race, mood, await loadAssets(mood));
+    scene.draw(1, 0);
+    return scene;
+  }
+
+  private constructor(private canvas: HTMLCanvasElement, private race: Race, mood: Mood, assets: Assets) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    const sky = "#b9d3d6";
-    this.scene.background = new THREE.Color(sky);
-    this.scene.fog = new THREE.Fog(sky, 90, 620);
-    this.scene.add(new THREE.HemisphereLight("#dfeef2", "#5d6b4a", 1.7), this.sun, this.sun.target);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = mood.exposure;
+
+    const { place } = readCode(race.setup.code);
+    const seed = race.setup.seed;
+    const far = assets.sky.horizon.clone().multiplyScalar(mood.skyLight);
+    this.scene.background = this.scene.environment = assets.sky.map;
+    this.scene.backgroundIntensity = mood.skyLight;
+    this.scene.environmentIntensity = mood.skyLight * mood.fill;
+    this.scene.fog = new THREE.FogExp2(far, mood.haze);
+    this.sun = new THREE.DirectionalLight(mood.sun.color, mood.sun.power);
+    this.sunAt = assets.sky.sun.clone().setY(Math.max(0.3, assets.sky.sun.y)).normalize().multiplyScalar(130);
+    this.beam.intensity = mood.lamps * (mood.fill > 1 ? 520 : 260);
+    this.scene.add(this.sun, this.sun.target, this.beam, this.beam.target);
 
     const points = readPoints(trackPoints(race.setup.code));
-    const ground = land(points, { low: "#7d9a5b", high: "#c9b27c" }, race.setup.seed);
-    this.trees = plants(ground, ["#2f5d46", "#3d7050", "#4f8159"], race.setup.seed);
-    this.cars = new Cars(CAR_COLORS.slice(0, race.cars));
+    const soil = groundMaterial(assets, mood, place);
+    const asphalt = asphaltMaterial(assets, mood, place);
+    const ground = land(points, place, soil, seed);
+    this.trees = new Trees(this.renderer, ground, place, mood, seed);
+    this.grass = new Grass(points, place, mood, seed);
+    this.cars = new Cars(assets, CAR_COLORS.slice(0, race.cars), mood);
+    this.spray = new Spray(mood, far.clone().multiplyScalar(0.8));
+    this.glow = new Glow(mood, race.cars);
+    this.ticks.push(asphalt.tick);
+    if (mood.wet === 1 || mood.snow) this.drops = falling(mood.snow ? "snow" : "rain", Math.min(1, 0.25 + mood.skyLight));
+    const ridge = far.clone().multiplyScalar(0.55).lerp(new THREE.Color("#20342c").multiplyScalar(mood.skyLight), 0.35);
     this.scene.add(
-      road(points, { asphalt: "#4a525a", line: "#f3efe2", curbA: "#e8452f", curbB: "#f3efe2", verge: "#8fa566", barrier: "#d9d2bd", earth: "#7d7455" }),
-      ground.mesh, this.trees.mesh, this.cars.group, this.rain.mesh,
+      road(points, ground.height, { asphalt: asphalt.material, ground: soil }), ground.mesh, horizon(place, ground.bounds, ridge, seed),
+      rocks(ground, rockMaterial(assets), place, seed), this.trees.group, this.grass.group, this.cars.group, this.spray.mesh, this.glow.group,
     );
-    this.sun.shadow.camera = new THREE.OrthographicCamera(-55, 55, 55, -55, 1, 260);
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.05;
+    if (this.drops) this.scene.add(this.drops.mesh);
+    if (place === "coast") {
+      const water = waterMaterial(assets, mood);
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2).translate(0, ground.sea, 0), water.material);
+      this.ticks.push(water.tick);
+      this.scene.add(sea);
+    }
+    this.sun.shadow.camera = new THREE.OrthographicCamera(-48, 48, 48, -48, 1, 320);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.06;
     this.resize();
   }
 
@@ -50,8 +95,10 @@ export class Scene {
     if (q.shadows) this.sun.shadow.mapSize.set(q.shadows, q.shadows);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
-    this.trees.show(q.plants);
-    this.rain.show(q.drops);
+    this.trees.detail(q.trees);
+    this.grass.on = q.grass;
+    this.drops?.show(q.drops);
+    this.spray.part = q.spray;
     this.resize();
   }
 
@@ -64,31 +111,61 @@ export class Scene {
 
   draw(between: number, time: number) {
     const { before, now } = this.race;
-    this.cars.draw(before, now, between);
-    const me = Cars.at(before, now, 0, between);
-    const passed = Math.min(0.1, (time - this.lastTime) / 1000);
+    const passed = Math.min(0.1, Math.max(0, (time - this.lastTime) / 1000));
     this.lastTime = time;
+    this.cars.draw(before, now, between, passed, this.camera.position);
+    const me = this.cars.placed[0];
 
     // The camera swings after the car, so that slides and turns can be seen.
     this.heading ??= me.heading;
     const off = Math.atan2(Math.sin(me.heading - this.heading), Math.cos(me.heading - this.heading));
     this.heading += off * (1 - Math.exp(-passed * 7));
     const [c, s] = [Math.cos(this.heading), Math.sin(this.heading)];
-    const back = 6.6 + me.speed * 0.02;
-    this.camera.position.set(me.x - c * back, me.y + 2.7 - me.slope * back, me.z - s * back);
-    this.look.set(me.x + c * 9, me.y + 1.0 + me.slope * 9, me.z + s * 9);
+    const fast = Math.min(1, me.speed / 60);
+    let fov = 58 + fast * 20;
+    if (this.showing) {
+      this.swing += passed * 0.09;
+      const a = me.heading + 0.62 + Math.sin(this.swing) * 0.3;
+      const wide = this.camera.aspect > 1.2;
+      const out = wide ? 6.4 : 8.2;
+      this.camera.position.set(me.x + Math.cos(a) * out, me.y + 1.25, me.z + Math.sin(a) * out);
+      // The car stands to the right of the menu, or above it on a tall screen.
+      const aside = wide ? -1.7 : 0;
+      this.look.set(me.x - Math.sin(a) * aside, me.y + (wide ? 0.6 : -1.5), me.z + Math.cos(a) * aside);
+      fov = wide ? 42 : 62;
+    } else {
+      const back = 5.7 - fast * 0.5;
+      const shake = fast * fast * 0.012;
+      this.camera.position.set(me.x - c * back, me.y + 1.95 - me.slope * back + Math.sin(time * 0.05) * shake, me.z - s * back + Math.sin(time * 0.043) * shake);
+      this.look.set(me.x + c * 9, me.y + 0.95 + me.slope * 9, me.z + s * 9);
+    }
     this.camera.lookAt(this.look);
-    const fov = 60 + me.speed * 0.3;
     if (Math.abs(fov - this.camera.fov) > 0.1) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
+    this.camera.updateMatrixWorld();
     // Shadows cover the road ahead, and move in whole steps so they do not shimmer.
     const snap = (v: number) => Math.round(v / 4) * 4;
-    this.sun.target.position.set(snap(me.x + c * 30), snap(me.y), snap(me.z + s * 30));
-    this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(70, 95, -45));
-    this.rain.draw(time / 1000, this.camera.position, new THREE.Vector3(c * me.speed, 0, s * me.speed));
+    const lead = this.showing ? 0 : 30;
+    this.sun.target.position.set(snap(me.x + c * lead), snap(me.y), snap(me.z + s * lead));
+    this.sun.position.copy(this.sun.target.position).add(this.sunAt);
+    const [hc, hs] = [Math.cos(me.heading), Math.sin(me.heading)];
+    this.beam.position.set(me.x + hc * 1.9, me.y + 0.85, me.z + hs * 1.9);
+    this.beam.target.position.set(me.x + hc * 26, me.y + 0.1 + me.slope * 26, me.z + hs * 26);
+
+    this.trees.look(this.camera.position, this.ahead.subVectors(this.look, this.camera.position).setY(0).normalize());
+    this.grass.look(this.camera.position);
+    for (const tick of this.ticks) tick(time / 1000);
+    this.spray.draw(this.cars.placed, passed, this.renderer.domElement.height);
+    this.glow.draw(this.cars.placed, this.camera);
+    this.drops?.draw(time / 1000, this.camera.position, this.ahead.set(c * me.speed, 0, s * me.speed));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Prepares every shader now, so that the first corner does not stutter. */
+  ready() {
+    return this.renderer.compileAsync(this.scene, this.camera);
   }
 
   end() {
@@ -99,4 +176,9 @@ export class Scene {
     });
     this.renderer.dispose();
   }
+}
+
+function rockMaterial(a: Assets) {
+  const m = new THREE.MeshStandardMaterial({ map: a.ground.rock.color, normalMap: a.ground.rock.normal, roughness: 0.9, color: "#a9a9a4" });
+  return m;
 }
