@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Assets } from "./assets";
 import type { Mood, Place } from "./mood";
-import { beside, type RoadPoint } from "./road";
+import type { RoadPoint } from "./points";
+import { beside } from "./road";
 
 /** The same numbers every time for one track. */
 export function random(seed: number) {

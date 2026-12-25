@@ -3,7 +3,7 @@ use std::net::{Ipv6Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use api::{app, tidy, Config, Failure, ModelConfig};
+use api::{app, samples, tidy, Config, Failure, ModelConfig};
 use tokio::signal::unix::{signal, SignalKind};
 use tracing_subscriber::EnvFilter;
 
@@ -56,6 +56,7 @@ fn main() -> Result<(), Failure> {
 #[tokio::main]
 async fn serve(port: u16, config: Config) -> Result<(), Failure> {
     let (app, pool) = app(config).await?;
+    samples(&pool, setting("SAMPLE_LAPS", "0") == "1", now()).await?;
     // The free server sleeps, so old laps are removed on start and then daily.
     tokio::spawn(async move {
         let mut daily = tokio::time::interval(DAY);

@@ -1,12 +1,13 @@
 // Sends real laps and reads boards. Laps come from: bench laps target/laps
-// docker run --rm -v "$PWD:/repo:ro" -w /repo -e API_URL=http://host.docker.internal:8080 grafana/k6:2.4.0 run bench/laps.js
+// Run it with bench/load.sh
 import http from "k6/http";
 import { check } from "k6";
 
 const API = __ENV.API_URL || "http://localhost:8080";
 const time = __ENV.SHORT === "1" ? "10s" : "30s";
 const laps = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => open(`../target/laps/${i}.lap`, "b"));
-const BOARDS = (__ENV.BOARDS || "").split(",");
+// The three built-in tracks.
+const BOARDS = ["029c000001","amk8000008","h744000000"];
 
 export const options = {
   scenarios: {

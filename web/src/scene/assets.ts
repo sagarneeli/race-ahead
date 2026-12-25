@@ -5,11 +5,20 @@ import type { Mood } from "./mood";
 
 const at = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
 
+/** Opened away from the page's own work, unlike an ordinary image. */
+async function picture(name: string, turned = true) {
+  const bitmap = await createImageBitmap(await (await fetch(at(name + ".webp"))).blob(), { imageOrientation: turned ? "flipY" : "from-image", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const t = new THREE.Texture(bitmap);
+  t.flipY = false;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Where the sun stands in each sky picture, as fractions across and down. */
 const SUN = { clear: [0.5947, 0.2324], dusk: [0.6123, 0.4727], overcast: [0.4668, 0.3066] };
 
 async function texture(name: string, color = true) {
-  const t = await new THREE.TextureLoader().loadAsync(at(name + ".webp"));
+  const t = await picture(name);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -51,7 +60,7 @@ async function sky(name: Mood["sky"], tint: THREE.Color) {
 
 /** The sky that the driver sees: only the half above the horizon, still squeezed. */
 async function viewOf(name: Mood["sky"]) {
-  const t = await new THREE.TextureLoader().loadAsync(at(`view-${name}.webp`));
+  const t = await picture(`view-${name}`, false);
   t.generateMipmaps = false;
   t.minFilter = THREE.LinearFilter;
   t.wrapS = THREE.RepeatWrapping;
@@ -86,13 +95,19 @@ function noise() {
     const sum = new Float32Array(size * size);
     for (let cells = 4 << (k > 1 ? 2 : 0), part = 0.5; cells <= 128; cells *= 2, part /= 2) {
       const grid = Float32Array.from({ length: cells * cells }, Math.random);
-      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-        const [fx, fy] = [(x / size) * cells, (y / size) * cells];
-        const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
-        const ease = (t: number) => t * t * (3 - 2 * t);
-        const [tx, ty] = [ease(fx - ix), ease(fy - iy)];
-        const g = (a: number, b: number) => grid[((iy + b) % cells) * cells + ((ix + a) % cells)];
-        sum[y * size + x] += part * ((g(0, 0) * (1 - tx) + g(1, 0) * tx) * (1 - ty) + (g(0, 1) * (1 - tx) + g(1, 1) * tx) * ty);
+      // Each row and column falls between the same two cells every time.
+      const step = size / cells;
+      const ease = Float32Array.from({ length: size }, (_, i) => ((i % step) / step) ** 2 * (3 - 2 * ((i % step) / step)));
+      for (let y = 0; y < size; y++) {
+        const up = Math.floor(y / step) * cells;
+        const down = (up + cells) % (cells * cells);
+        for (let x = 0; x < size; x++) {
+          const left = Math.floor(x / step);
+          const right = (left + 1) % cells;
+          const above = grid[up + left] + (grid[up + right] - grid[up + left]) * ease[x];
+          const below = grid[down + left] + (grid[down + right] - grid[down + left]) * ease[x];
+          sum[y * size + x] += part * (above + (below - above) * ease[y]);
+        }
       }
     }
     for (let i = 0; i < sum.length; i++) data[i * 4 + k] = Math.max(0, Math.min(255, (sum[i] - 0.5) * 400 + 128));

@@ -16,7 +16,8 @@ export class Refusal extends Error {
 
 /** `slow` is called once if the answer takes a while. */
 export async function ask(path: string, init: RequestInit = {}, slow?: () => void) {
-  if (!BASE) throw new Refusal("offline");
+  // Empty means that the server shares this page's address.
+  if (BASE === undefined) throw new Refusal("offline");
   const timer = slow && setTimeout(slow, SLOW);
   try {
     const signal = AbortSignal.any([AbortSignal.timeout(LONGEST), ...(init.signal ? [init.signal] : [])]);
@@ -31,7 +32,7 @@ export async function ask(path: string, init: RequestInit = {}, slow?: () => voi
   }
 }
 
-export type BoardLap = { id: string; name: string; car: number; ms: number; sectors: number[]; at: number };
+export type BoardLap = { id: string; name: string; car: number; ms: number; sectors: number[]; at: number; sample: boolean };
 export type Board = { closes: number | null; laps: BoardLap[] };
 
 export const askBoard = async (code: string, signal: AbortSignal, slow: () => void) => (await (await ask("/v1/boards/" + code, { signal }, slow)).json()) as Board;

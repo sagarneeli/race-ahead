@@ -99,7 +99,7 @@ export function Board({ track, onGhost, onBack }: Props) {
           {board.laps.map((lap, i) => (
             <li key={lap.id} data-lap={lap.id} className={lap.id === mine ? "mine" : undefined}>
               <span className="rank">{i + 1}</span>
-              <span className="who"><b>{lap.name}</b> <small>{lap.id === mine && "You, "}{CARS[lap.car]?.name}</small></span>
+              <span className="who"><b>{lap.name}</b> <small>{lap.id === mine && "You, "}{lap.sample && "Sample by the computer, "}{CARS[lap.car]?.name}</small></span>
               <span className="time">{lapTime(lap.ms)}</span>
               <button disabled={busy} aria-label={`Race the ghost of ${lap.name}, ${lapTime(lap.ms)}`} title="Race this ghost" onClick={() => void race(lap)}><Icon name="ghost" /></button>
             </li>

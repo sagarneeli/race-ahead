@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { beside, type RoadPoint } from "./road";
+import type { RoadPoint } from "./points";
+import { beside } from "./road";
 
 /** Dashes on the road that show the way round. Green: go. Amber: lift off.
  *  Red and wider: brake. The colour depends on how fast the car is now. */

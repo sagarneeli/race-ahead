@@ -8,6 +8,7 @@ mod laps;
 mod limits;
 mod metrics;
 mod players;
+mod samples;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +22,7 @@ use sqlx::PgPool;
 use tower_http::cors::CorsLayer;
 
 pub use boards::tidy;
+pub use samples::samples;
 
 use ai::Ai;
 use error::ApiError;

@@ -3,7 +3,7 @@ import { API, button, finish, open, state, visitor } from "./play";
 
 test.beforeEach(({ page }, info) => visitor(page, info));
 const pick = (page: Page, group: string, name: string) => page.getByRole("group", { name: group }).getByRole("radio", { name, exact: true });
-const mood = (page: Page) => page.evaluate(async () => (await import(/* @vite-ignore */ "/src/scene/mood.ts" as string)).readCode((globalThis as any).raceAhead.run.setup.code));
+const mood = (page: Page) => page.evaluate(() => { const { kit, run } = (globalThis as any).raceAhead; return kit.readCode(run.setup.code); });
 async function describe(page: Page, text: string) {
   await button(page, "Make a track").click();
   await page.getByRole("textbox", { name: "Describe your track" }).fill(text);

@@ -9,7 +9,7 @@ test("Race now starts within one tap and is drivable within 3 seconds @speed", a
   const tapped = Date.now();
   await button(page, "Race now").click();
   await page.waitForFunction(clock, undefined, { polling: 50 });
-  expect(Date.now() - tapped).toBeLessThan(3000);
+  expect(Date.now() - tapped).toBeLessThan(Number(process.env.START_WITHIN_MS ?? 3000));
 });
 
 test("a tap before the 3D scene is ready still counts", async ({ page }) => {
@@ -42,8 +42,34 @@ test("a track and a car can be chosen, and the choice is kept", async ({ page })
   await expect(page.getByRole("radio", { name: "Heavy" })).toBeChecked();
 });
 
+test("a car can be changed while a track is still loading", async ({ page }) => {
+  await open(page, "/?quality=3");
+  await page.route("**/car.glb", async (route) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
+  await page.getByRole("radio", { name: /^Summit Pass/ }).check({ force: true });
+  await expect.poll(() => state(page)).toBe("loading");
+  await page.getByRole("radio", { name: "Heavy" }).check({ force: true });
+  await expect.poll(() => state(page), { timeout: 40_000 }).not.toBe("loading");
+  expect(await state(page)).toBe("ready");
+});
+
+test("the sky is the right way up", async ({ page }) => {
+  await open(page, "/?quality=3");
+  const [shown, file] = await page.evaluate(async () => {
+    const { image } = (globalThis as any).raceAhead.scene.assets.view;
+    const top = (picture: ImageBitmap) => {
+      const g = new OffscreenCanvas(64, 1).getContext("2d")!;
+      g.drawImage(picture, 0, 0, picture.width, 16, 0, 0, 64, 1);
+      return Array.from(g.getImageData(0, 0, 64, 1).data);
+    };
+    const names = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /view-\w+\.webp/.test(n));
+    return [top(image), top(await createImageBitmap(await (await fetch(names.at(-1)!)).blob()))];
+  });
+  const off = shown.reduce((sum, v, i) => sum + Math.abs(v - file[i]), 0) / shown.length;
+  expect(off).toBeLessThan(3);
+});
+
 test("a sleeping server never blocks a race", async ({ page }) => {
-  await page.route(API + "/**", () => {});
+  await page.route(API + "/v1/**", () => {});
   await open(page);
   await button(page, "Leaderboard").click();
   await expect(page.getByRole("status")).toContainText("waking up", { timeout: 8000 });

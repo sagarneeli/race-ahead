@@ -119,8 +119,6 @@ export function skyDome(a: Assets, mood: Mood) {
         #include <colorspace_fragment>
       }`,
   });
-  a.view.flipY = false;
-  a.view.needsUpdate = true;
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 16), material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -1;

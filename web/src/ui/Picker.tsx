@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { trackPoints } from "../engine/game";
-import { readPoints } from "../scene/road";
+import { readPoints } from "../scene/points";
 import { trackMap } from "./map";
 import { about, CARS, type Track } from "./tracks";
 

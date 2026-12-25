@@ -268,3 +268,25 @@ async fn only_the_games_own_pages_may_call_it() {
     assert_eq!(ask("https://race.example").await.headers[allowed], "https://race.example");
     assert!(!ask("https://elsewhere.example").await.headers.contains_key(allowed));
 }
+
+#[tokio::test]
+async fn sample_laps_say_that_they_are_samples() {
+    let s = server(2, 8).await;
+    s.lap(1, drive(HARBOR, 0.6).encode()).await;
+    api::samples(&s.pool, true, NOON).await.unwrap();
+    let first = s.board(HARBOR).await;
+    // Starting again neither repeats them nor breaks links to their ghosts.
+    api::samples(&s.pool, true, NOON + DAY).await.unwrap();
+    assert_eq!(s.board(HARBOR).await, first);
+    assert_eq!(first.iter().filter(|l| l["sample"] == true).count(), 3);
+    assert_eq!(first.iter().filter(|l| l["sample"] == false).count(), 1);
+    for (_, code) in race::BUILT_IN {
+        for lap in s.board(code).await.iter().filter(|l| l["sample"] == true) {
+            let ghost = s.get(&format!("/v1/laps/{}", lap["id"].as_str().unwrap())).await;
+            let time = replay(&Lap::decode(&ghost.body).unwrap()).unwrap();
+            assert_eq!(lap["ms"], time.ms);
+        }
+    }
+    api::samples(&s.pool, false, NOON).await.unwrap();
+    assert_eq!(s.board(HARBOR).await.len(), 1);
+}

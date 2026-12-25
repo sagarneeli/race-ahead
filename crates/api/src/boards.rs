@@ -74,7 +74,7 @@ pub async fn board(
         return Err(ApiError::NotFound);
     }
     let rows = sqlx::query(
-        "SELECT id::text, name, car, ms, sectors, at FROM laps
+        "SELECT id::text, name, car, ms, sectors, at, sample FROM laps
          WHERE track = $1 AND version = $2 ORDER BY ms, at, id LIMIT 100",
     )
     .bind(code.to_text())
@@ -94,6 +94,7 @@ pub async fn board(
                 "ms": row.try_get::<i32, _>("ms")?,
                 "sectors": row.try_get::<Vec<i32>, _>("sectors")?,
                 "at": row.try_get::<i64, _>("at")?,
+                "sample": row.try_get::<bool, _>("sample")?,
             }))
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()?;

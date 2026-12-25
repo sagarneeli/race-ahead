@@ -1,8 +1,8 @@
 import { CAR, PER_CAR, PHASE, type Race, trackPoints } from "../engine/game";
 import { keyName } from "./Settings";
 import { bestOn } from "../engine/ghost";
-import { carColors } from "../scene";
-import { readPoints } from "../scene/road";
+import { carColors } from "../scene/colors";
+import { readPoints } from "../scene/points";
 import { DIAL, gear, lapTime } from "./gauge";
 import { Icon } from "./icons";
 import { trackMap } from "./map";

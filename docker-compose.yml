@@ -1,0 +1,76 @@
+# docker compose up --build --wait, then open http://localhost:3000
+name: race-ahead
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  db:
+    <<: *hardened
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    user: postgres
+    environment:
+      # No password to keep: only the API shares a network with this database,
+      # and it has no port on your machine. Never do this where others can reach it.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes: [laps:/var/lib/postgresql]
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999"]
+    networks: [data]
+    healthcheck:
+      # Over the network, because the server restarts once while it sets itself up.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    cpus: 1
+    mem_limit: 256m
+
+  api:
+    <<: *hardened
+    build:
+      context: .
+      dockerfile: crates/api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres@db:5432/postgres
+      # Optional. Without a key, descriptions are read by common words.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5183
+      VISITOR_HEADER: ${VISITOR_HEADER:-x-visitor-address}
+      # Laps driven by the computer, marked as samples.
+      SAMPLE_LAPS: ${SAMPLE_LAPS:-1}
+    ports: ["127.0.0.1:${API_PORT:-8080}:8080"]
+    networks: [data, internal, outbound]
+    cpus: 1
+    mem_limit: 256m
+
+  web:
+    <<: *hardened
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:8080"]
+    networks: [internal, front]
+
+volumes:
+  laps:
+
+networks:
+  # Only the API can reach the database.
+  data:
+    internal: true
+  # The website and the API talk here, with no route to the internet.
+  internal:
+    internal: true
+  # Only the API may call the AI provider.
+  outbound:
+  front:

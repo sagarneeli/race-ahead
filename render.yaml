@@ -1,0 +1,30 @@
+# The leaderboard server on Render's free plan. The website is on Vercel, see vercel.json.
+services:
+  - type: web
+    name: race-ahead-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./crates/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    # Deploys only after every GitHub check on main has passed.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Both are asked for once in the dashboard, and never stored here.
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      # The last two are the Android and iOS apps.
+      - key: ALLOWED_ORIGINS
+        value: https://race-ahead.vercel.app,https://localhost,capacitor://localhost
+      # Render's edge sets this header itself.
+      - key: VISITOR_HEADER
+        value: cf-connecting-ip
+      # This project's share of the account's 50 free AI requests a day.
+      - key: DESCRIBE_DAILY_LIMIT
+        value: "5"
+      - key: SAMPLE_LAPS
+        value: "1"

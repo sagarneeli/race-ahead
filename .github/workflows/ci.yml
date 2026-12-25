@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "build/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Fail on serious problems in Rust packages that have a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { scan-type: fs, scan-ref: Cargo.lock, severity: "HIGH,CRITICAL", ignore-unfixed: true, exit-code: "1" }
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The server tests start a real Postgres for each test.
+      - run: cargo test --workspace --release
+      - name: Published results match the rivals
+        run: cargo run --release -p bench -- rivals --set final && git diff --exit-code results/rivals.json
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: scripts/build-wasm.sh
+      - run: npm ci --ignore-scripts
+        working-directory: web
+      - run: npm audit --audit-level=high
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - name: The browser and native engines give the same laps
+        run: cargo build --release -p bench && node tests/parity/compare.mjs
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose build
+      - run: docker save --output images.tar race-ahead-api race-ahead-web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: images, path: images.tar, retention-days: 1 }
+
+  scan:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images }
+      - run: docker load --input images.tar
+      - name: List what is inside
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: race-ahead-${{ matrix.image }}
+          format: cyclonedx
+          output: sbom-${{ matrix.image }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "sbom-${{ matrix.image }}", path: "sbom-${{ matrix.image }}.json" }
+      - name: Fail on serious problems that have a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: race-ahead-${{ matrix.image }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  browser:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [desktop, tablet, phone]
+        theme: [light, dark]
+    env:
+      BASE_URL: http://localhost:3000
+      API_URL: http://localhost:3000
+      THEME: ${{ matrix.theme }}
+      # Each test is another visitor to an empty board. Only for tests: visitors must not name themselves.
+      VISITOR_HEADER: x-test-visitor
+      SAMPLE_LAPS: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images }
+      - run: docker load --input images.tar
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci --ignore-scripts && npx playwright install --with-deps chromium
+        working-directory: web
+      - run: docker compose up --no-build --wait
+      - run: npx playwright test --project=${{ matrix.size }} --grep-invert @speed
+        working-directory: web
+      # Two processors and no graphics card: tests that depend on speed run alone.
+      - name: Speed-dependent journeys, measured alone
+        run: npx playwright test --project=${{ matrix.size }} --grep @speed
+        working-directory: web
+        env:
+          # The target is 3 s; software 3D on these machines only catches large regressions.
+          START_WITHIN_MS: 15000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: "browser-${{ matrix.size }}-${{ matrix.theme }}", path: web/test-results }
+
+  speed:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: images }
+      - run: docker load --input images.tar
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci --ignore-scripts && npx playwright install --with-deps chromium
+        working-directory: web
+      - run: docker compose up --no-build --wait
+      - name: Replays and boards under load
+        run: cargo run --release -p bench -- laps target/laps && bench/load.sh
+        env: { SHORT: "1" }
+      - name: First download under 3 MB
+        run: node bench/size.mjs http://localhost:3000
+      # These machines have no graphics card, so this only catches regressions. The target on real hardware is 90.
+      - name: Lighthouse
+        env: { MIN_PERFORMANCE: "50" }
+        run: node bench/lighthouse.mjs http://localhost:3000

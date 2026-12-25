@@ -4,24 +4,18 @@ import { type Assets, loadAssets } from "./assets";
 import { Cars } from "./cars";
 import { Film, Mirror } from "./film";
 import { Flames } from "./flame";
+import { carColors, COLORS } from "./colors";
 import { DrivingLine } from "./line";
 import { type Mood, moodOf, readCode, type Time } from "./mood";
 import { QUALITY } from "./quality";
-import { readPoints, road, type RoadPoint, WALL } from "./road";
+import { readPoints, type RoadPoint } from "./points";
+import { road, WALL } from "./road";
 import { Grass, horizon, land, rocks, Trees } from "./scenery";
 import { asphaltMaterial, groundMaterial, skyDome, waterMaterial } from "./surface";
 import { falling, Glow, Spray } from "./weather";
 
-const COLORS = ["#c01204", "#d08c00", "#063f7c", "#b9bdc2", "#07482e", "#2c1458"];
 /** Trees and rocks stand in the same places in every race on a track. */
 const SEED = 7;
-
-/** Each kind of car has its own color. The rival that had it takes red. */
-export function carColors(kind: number) {
-  const all = [...COLORS];
-  [all[0], all[kind]] = [all[kind], all[0]];
-  return all;
-}
 
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
@@ -63,14 +57,15 @@ export class Scene {
   private lastTime = 0;
   private swing = 0;
 
-  static async load(canvas: HTMLCanvasElement, race: Race, time?: Time) {
-    const mood = moodOf(race.setup.code, time);
-    const scene = new Scene(canvas, race, mood, await loadAssets(mood));
-    scene.draw(1, 0);
-    return scene;
+  /** Asks for the race again once the files are here: another car may have been chosen meanwhile. */
+  static async load(canvas: HTMLCanvasElement, race: () => Race, time?: Time) {
+    const mood = moodOf(race().setup.code, time);
+    const assets = await loadAssets(mood);
+    await new Promise((next) => setTimeout(next));
+    return new Scene(canvas, race(), mood, assets);
   }
 
-  private constructor(private canvas: HTMLCanvasElement, private race: Race, mood: Mood, assets: Assets) {
+  private constructor(private canvas: HTMLCanvasElement, private race: Race, mood: Mood, private assets: Assets) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -277,8 +272,14 @@ export class Scene {
     eye.z -= c * Math.sign(side) * past;
   }
 
-  /** Prepares every shader now, so that the first corner does not stutter. */
+  /** Prepares every picture and shader now, so that the first corner does not stutter. */
   async ready() {
+    const { pictures, ground, view, noise } = this.assets;
+    // One at a time, so that the page answers in between.
+    for (const t of [...Object.values(pictures), ...Object.values(ground).flatMap((g) => [g.color, g.normal]), view, noise]) {
+      this.renderer.initTexture(t);
+      await new Promise((next) => setTimeout(next));
+    }
     this.ghost.group.visible = true;
     // Shaders differ with and without the film, and quality may drop mid-race.
     for (const target of [this.film.target, null]) {

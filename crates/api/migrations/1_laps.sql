@@ -6,6 +6,8 @@ CREATE TABLE laps (
     -- Days since 1970 for a daily track.
     day integer,
     custom boolean NOT NULL,
+    -- Driven by the computer, so that a new board is not empty.
+    sample boolean NOT NULL DEFAULT false,
     -- A hash of the player's key. The key itself is never stored.
     player bytea NOT NULL,
     -- Word numbers, so that only listed words can appear.

@@ -1,4 +1,4 @@
-import type { RoadPoint } from "../scene/road";
+import type { RoadPoint } from "../scene/points";
 
 /** Draws the track to fit a canvas, and gives back where a place falls on it. */
 export function trackMap(canvas: HTMLCanvasElement, points: Pick<RoadPoint, "x" | "z">[], pad = 10) {

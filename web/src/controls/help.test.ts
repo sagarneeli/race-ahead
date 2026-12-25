@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { builtIn, CAR, HAPPENED, PHASE, Race, trackPoints } from "../engine/game";
 import { initSync } from "../engine/pkg/race_wasm";
 import { NOTHING } from "./index";
-import { readPoints } from "../scene/road";
+import { readPoints } from "../scene/points";
 import { brakingHelp, safeSpeed, steeringHelp, towardRoad } from "./help";
 
 beforeAll(() => void initSync({ module: readFileSync("src/engine/pkg/race_wasm_bg.wasm") }));

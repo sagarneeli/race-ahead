@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 /** Steers with the arrow keys along the road, like a careful player. */
 export async function autopilot(page: Page) {
   await page.evaluate(async () => {
-    const { trackPoints } = await import(/* @vite-ignore */ "/src/engine/game.ts" as string);
+    const { trackPoints } = (globalThis as any).raceAhead.kit;
     const game = (globalThis as any).raceAhead;
     const flat: Float32Array = trackPoints(game.run.setup.code);
     const n = flat.length / 8;

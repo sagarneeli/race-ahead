@@ -1,0 +1,17 @@
+# Images copy only what they name here.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!results
+!scripts/build-wasm.sh
+!web
+web/node_modules
+web/dist
+web/android
+web/ios
+web/e2e
+web/test-results
+web/playwright-report
+web/src/engine/pkg
+**/.env*

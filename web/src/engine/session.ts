@@ -4,14 +4,14 @@ import { brakingHelp, safeSpeed, steeringHelp, towardRoad } from "../controls/he
 import { keys } from "../controls/keys";
 import type { Tilt } from "../controls/tilt";
 import { Frames } from "../frames";
-import { Scene } from "../scene";
-import { moodOf, type Time } from "../scene/mood";
+import type { Scene } from "../scene";
+import { moodOf, readCode, type Time } from "../scene/mood";
 import { Quality } from "../scene/quality";
-import { readPoints } from "../scene/road";
+import { readPoints } from "../scene/points";
 import { buzz } from "../haptics";
 import { Sound } from "../sound";
 import { byTouch, options } from "../ui/options";
-import { CAR, HAPPENED, PER_CAR, PHASE, Race, type Setup, trackPoints } from "./game";
+import { builtIn, CAR, HAPPENED, PER_CAR, PHASE, Race, type Setup, trackPoints } from "./game";
 import { Loop } from "./loop";
 
 export type State =
@@ -113,7 +113,7 @@ export class Session {
       get scene() { return s.scene; },
       get quality() { return s.quality; },
       sound: () => s.sound,
-    };
+      kit: { Race, builtIn, readCode, trackPoints },    };
   }
 
   private get over() {
@@ -143,7 +143,9 @@ export class Session {
     old?.end();
     const canvas = Object.assign(document.createElement("canvas"), { id: "view" });
     this.host.replaceChildren(canvas);
-    const scene = await Scene.load(canvas, this.run, this.look.hour);
+    // The 3D code comes after the menu, which does not wait for it.
+    const { Scene } = await import("../scene");
+    const scene = await Scene.load(canvas, () => this.run, this.look.hour);
     if (this.over) return scene.end();
     this.scene = scene;
     scene.showing = !this.started;

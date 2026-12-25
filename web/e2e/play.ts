@@ -1,11 +1,12 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
-export const API = "http://localhost:5191";
+/** The same address as the page when the containers are tested. */
+export const API = process.env.API_URL ?? "http://localhost:5191";
 export const HARBOR = 0;
 
 /** Each test is another visitor, or they would share one limit. */
 export const visitor = async (page: Page, info: TestInfo) => {
-  await page.route(API + "/**", (route) => route.continue({ headers: { ...route.request().headers(), "x-test-visitor": address(info) } }));
+  await page.route(API + "/v1/**", (route) => route.continue({ headers: { ...route.request().headers(), "x-test-visitor": address(info) } }));
 };
 const address = (info: TestInfo) => "10.9." + (info.workerIndex % 250) + "." + ([...info.testId].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 250);
 
@@ -20,7 +21,7 @@ export async function open(page: Page, path = "/?track=0&quality=3") {
 export async function finish(page: Page, slower = 1) {
   await expect.poll(() => state(page), { timeout: 40_000 }).toBe("racing");
   await page.evaluate(async (slower) => {
-    const { trackPoints } = await import(/* @vite-ignore */ "/src/engine/game.ts" as string);
+    const { trackPoints } = (globalThis as any).raceAhead.kit;
     const game = (globalThis as any).raceAhead;
     const flat: Float32Array = trackPoints(game.run.setup.code);
     const n = flat.length / 8;
@@ -53,7 +54,7 @@ export async function finish(page: Page, slower = 1) {
 /** Another player's lap on a built-in track, already on the board. */
 export async function rival(page: Page, info: TestInfo, track = HARBOR, slower = 0.8) {
   const made = await page.evaluate(async ({ track, slower }) => {
-    const { Race, builtIn, trackPoints } = await import(/* @vite-ignore */ "/src/engine/game.ts" as string);
+    const { Race, builtIn, trackPoints } = (globalThis as any).raceAhead.kit;
     const code = builtIn()[track * 2 + 1];
     const run = new Race({ code, car: 1, laps: 0, rivals: 3, seed: 1 });
     const flat: Float32Array = trackPoints(code);
