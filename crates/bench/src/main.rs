@@ -2,6 +2,7 @@
 //!
 //!   bench speed     how long an engine step and a replay take
 //!   bench hashes    laps and fingerprints for tests/parity/compare.mjs
+//!   bench laps DIR  laps for the server's load test, up to about 95 s long
 //!   bench balance   average best laps of the three cars
 //!   bench rivals --set tuning|final
 //!                   races of three simulated people against adaptive and medium
@@ -90,6 +91,21 @@ fn hashes() {
     }
 }
 
+fn laps(dir: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    for i in 0..8u32 {
+        let mut code = BUILT_IN[i as usize % 3].1;
+        if i >= 3 {
+            code.seed = i;
+            code.settings.length = 4;
+            code.settings.weather = Weather::Snow;
+        }
+        let lap = drive(code, CarKind::ALL[i as usize % 3], i);
+        println!("{i}.lap: {} s", lap.inputs.len() / 60);
+        std::fs::write(format!("{dir}/{i}.lap"), lap.encode()).unwrap();
+    }
+}
+
 /// Publishes the final tracks once. Numbers are chosen on the tuning tracks.
 fn rivals(set: Set) {
     let codes = tracks(set);
@@ -136,13 +152,16 @@ fn main() {
     match args[..] {
         ["speed"] => speed(),
         ["hashes"] => hashes(),
+        ["laps", dir] => laps(dir),
         ["balance"] => {
             println!("average best laps, seconds: {:.3?}", balance(&tracks(Set::Tuning)[..60]))
         }
         ["rivals", "--set", "tuning"] => rivals(Set::Tuning),
         ["rivals", "--set", "final"] => rivals(Set::Final),
         _ => {
-            eprintln!("usage: bench speed | hashes | balance | rivals --set tuning|final");
+            eprintln!(
+                "usage: bench speed | hashes | laps DIR | balance | rivals --set tuning|final"
+            );
             std::process::exit(2);
         }
     }

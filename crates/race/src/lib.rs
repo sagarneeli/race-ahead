@@ -6,6 +6,7 @@ pub mod car;
 pub mod lap;
 pub mod line;
 pub mod math;
+pub mod names;
 pub mod rival;
 pub mod settings;
 pub mod track;
