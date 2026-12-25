@@ -1,5 +1,6 @@
 //! A race or time trial in progress.
 
+use crate::adapt::{adapt, Change};
 use crate::car::{Car, CarKind, DT};
 use crate::lap::Input;
 use crate::line::Line;
@@ -53,6 +54,9 @@ const ROLLING: f64 = 25.0;
 /// their circles are this close.
 const TOUCH: f64 = 2.04;
 const ENDS: [f64; 2] = [-1.05, 1.05];
+/// Where each adaptive rival tries to be, in seconds ahead of the player, so
+/// that they spread out around them.
+const PLACES: [f64; 5] = [1.6, 0.8, 0.2, -0.6, -1.4];
 
 pub struct World {
     track: Arc<Track>,
@@ -60,6 +64,10 @@ pub struct World {
     drivers: Vec<Driver>,
     trial: bool,
     laps: u8,
+    adaptive: bool,
+    /// How far ahead of the player each rival was at the last marker, in seconds.
+    ahead: [f64; 5],
+    changes: Vec<(u8, Change, bool)>,
     steps: u32,
     /// When the clock started, in engine steps.
     began: Option<f64>,
@@ -77,10 +85,11 @@ impl World {
             }
             Mode::Race { laps, rivals } => {
                 let line = Arc::new(Line::new(&track));
-                let level = match rivals {
-                    Rivals::Easy => 0.25,
-                    Rivals::Medium | Rivals::Adaptive => 0.55,
-                    Rivals::Hard => 0.9,
+                let (braking, rest) = match rivals {
+                    Rivals::Easy => (0.46, 0.25),
+                    Rivals::Medium => (0.68, 0.55),
+                    Rivals::Hard => (0.93, 0.9),
+                    Rivals::Adaptive => (0.5, 0.5),
                 };
                 // The player starts at the back.
                 for i in 0..6usize {
@@ -88,14 +97,28 @@ impl World {
                     let row = if i == 0 { 5 } else { i - 1 };
                     let side = if row % 2 == 0 { -2.2 } else { 2.2 };
                     cars.push(Car::new(kind, &track, -6.0 - 7.0 * row as f64, side, 0.0));
-                    let skill = Skill::even(level - 0.02 * row as f64);
+                    let less = 0.02 * row as f64;
+                    let skill =
+                        Skill { braking: braking - less, line: rest - less, defence: rest - less };
                     let seed = seed.wrapping_add(i as u32);
                     drivers.push(Driver::on(track.clone(), line.clone(), kind, skill, seed));
                 }
                 (false, laps.max(1))
             }
         };
-        World { track, cars, drivers, trial, laps, steps: 0, began: None, events: vec![] }
+        World {
+            track,
+            cars,
+            drivers,
+            trial,
+            laps,
+            adaptive: matches!(mode, Mode::Race { rivals: Rivals::Adaptive, .. }),
+            ahead: [0.0; 5],
+            changes: vec![],
+            steps: 0,
+            began: None,
+            events: vec![],
+        }
     }
 
     /// Advances one sixtieth of a second.
@@ -126,6 +149,39 @@ impl World {
         }
         for _ in 0..2 {
             self.advance(&inputs);
+        }
+        let passed = |e: &Event| e.car == 0 && e.kind == Happened::Split;
+        if self.adaptive && self.events.iter().any(passed) && self.cars[0].finished.is_none() {
+            self.follow_the_player();
+        }
+    }
+
+    /// After each of the player's sectors, rivals drive a little better or worse
+    /// in the next one.
+    fn follow_the_player(&mut self) {
+        let me = &self.cars[0];
+        let sector = me.splits.len();
+        let last = me.splits[sector - 1] - if sector > 1 { me.splits[sector - 2] } else { 0 };
+        let pace = self.track.length / 3.0 / (last as f64 / 1000.0);
+        let mut total = [0.0; 3];
+        for (i, place) in PLACES.into_iter().enumerate() {
+            let ahead = (self.cars[i + 1].at - me.at) / pace;
+            // Where the rival will be after the next sector if nothing changes.
+            let next = if sector > 1 { 2.0 * ahead - self.ahead[i] } else { ahead };
+            self.ahead[i] = ahead;
+            let driver = &mut self.drivers[i + 1];
+            let was = driver.skill();
+            let now = adapt(was, next - place, sector as u8 - 1);
+            driver.set_skill(now);
+            total[0] += now.braking - was.braking;
+            total[1] += now.line - was.line;
+            total[2] += now.defence - was.defence;
+        }
+        // Only what the player could notice is worth telling.
+        for (what, sum) in [Change::Braking, Change::Line, Change::Defence].into_iter().zip(total) {
+            if sum.abs() / 5.0 >= 0.02 {
+                self.changes.push((sector as u8, what, sum > 0.0));
+            }
         }
     }
 
@@ -238,6 +294,12 @@ impl World {
 
     pub fn track(&self) -> &Track {
         &self.track
+    }
+
+    /// How rivals changed: after which sector, counted from 1, what, and whether
+    /// they became harder.
+    pub fn changes(&self) -> Vec<(u8, Change, bool)> {
+        self.changes.clone()
     }
 
     /// What happened during the last step.

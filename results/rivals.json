@@ -1,0 +1,13 @@
+{
+  "tracks": "final",
+  "engine": 1,
+  "laps": 3,
+  "rows": [
+    { "player": "slow", "rivals": "adaptive", "races": 100, "medianGapSeconds": 0.74, "p90GapSeconds": 2.50, "underThreeSeconds": 93, "medianPlace": 5, "averageLeadChanges": 0.01 },
+    { "player": "slow", "rivals": "medium", "races": 100, "medianGapSeconds": 17.90, "p90GapSeconds": 27.18, "underThreeSeconds": 1, "medianPlace": 6, "averageLeadChanges": 0.01 },
+    { "player": "average", "rivals": "adaptive", "races": 100, "medianGapSeconds": 0.70, "p90GapSeconds": 5.59, "underThreeSeconds": 84, "medianPlace": 3, "averageLeadChanges": 0.33 },
+    { "player": "average", "rivals": "medium", "races": 100, "medianGapSeconds": 1.38, "p90GapSeconds": 4.89, "underThreeSeconds": 76, "medianPlace": 6, "averageLeadChanges": 0.01 },
+    { "player": "fast", "rivals": "adaptive", "races": 100, "medianGapSeconds": 0.97, "p90GapSeconds": 6.81, "underThreeSeconds": 70, "medianPlace": 2, "averageLeadChanges": 0.55 },
+    { "player": "fast", "rivals": "medium", "races": 100, "medianGapSeconds": 1.33, "p90GapSeconds": 3.45, "underThreeSeconds": 87, "medianPlace": 6, "averageLeadChanges": 0.01 }
+  ]
+}

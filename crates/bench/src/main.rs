@@ -2,7 +2,12 @@
 //!
 //!   bench speed     how long an engine step and a replay take
 //!   bench hashes    laps and fingerprints for tests/parity/compare.mjs
+//!   bench balance   average best laps of the three cars
+//!   bench rivals --set tuning|final
+//!                   races of three simulated people against adaptive and medium
+//!                   rivals; final also writes results/rivals.json
 
+use bench::players::{balance, race, spread, tracks, Outcome, Set, PEOPLE};
 use race::rival::{Driver, Skill};
 use race::*;
 use std::time::Instant;
@@ -68,7 +73,9 @@ fn hashes() {
     for i in 0..100 {
         let car = CarKind::ALL[i as usize % 3];
         let lap = drive(code(i), car, i);
-        for (laps, mode) in [(0, Mode::Trial), (1, Mode::Race { laps: 1, rivals: Rivals::Hard })] {
+        for (laps, mode) in
+            [(0, Mode::Trial), (1, Mode::Race { laps: 1, rivals: Rivals::Adaptive })]
+        {
             let mut world = World::new(build(&lap.code), car, mode, i);
             let mut out = format!("{} {} {laps} {i} ", lap.code.to_text(), car as u8);
             out.extend(lap.encode().iter().map(|b| format!("{b:02x}")));
@@ -83,10 +90,60 @@ fn hashes() {
     }
 }
 
+/// Publishes the final tracks once. Numbers are chosen on the tuning tracks.
+fn rivals(set: Set) {
+    let codes = tracks(set);
+    let mut rows = vec![];
+    for who in PEOPLE {
+        for (level, rivals) in [("adaptive", Rivals::Adaptive), ("medium", Rivals::Medium)] {
+            let out = spread(&codes, |i, code| race(*code, who, rivals, i as u32));
+            let sorted = |f: fn(&Outcome) -> f64| {
+                let mut v: Vec<f64> = out.iter().map(f).collect();
+                v.sort_by(f64::total_cmp);
+                v
+            };
+            let gaps = sorted(|o| o.gap);
+            let places = sorted(|o| o.place as f64);
+            let leads = out.iter().map(|o| o.lead_changes as f64).sum::<f64>() / out.len() as f64;
+            let near = out.iter().filter(|o| o.gap < 3.0).count();
+            rows.push(format!(
+                "    {{ \"player\": \"{}\", \"rivals\": \"{level}\", \"races\": {}, \
+                 \"medianGapSeconds\": {:.2}, \"p90GapSeconds\": {:.2}, \"underThreeSeconds\": {near}, \
+                 \"medianPlace\": {}, \"averageLeadChanges\": {leads:.2} }}",
+                who.name,
+                out.len(),
+                at(&gaps, 0.5),
+                at(&gaps, 0.9),
+                at(&places, 0.5),
+            ));
+        }
+    }
+    let name = if set == Set::Final { "final" } else { "tuning" };
+    let json = format!(
+        "{{\n  \"tracks\": \"{name}\",\n  \"engine\": {ENGINE_VERSION},\n  \"laps\": 3,\n  \"rows\": [\n{}\n  ]\n}}\n",
+        rows.join(",\n")
+    );
+    print!("{json}");
+    if set == Set::Final {
+        std::fs::create_dir_all("results").unwrap();
+        std::fs::write("results/rivals.json", json).unwrap();
+    }
+}
+
 fn main() {
-    match std::env::args().nth(1).as_deref() {
-        Some("speed") => speed(),
-        Some("hashes") => hashes(),
-        _ => eprintln!("usage: bench speed|hashes"),
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args[..] {
+        ["speed"] => speed(),
+        ["hashes"] => hashes(),
+        ["balance"] => {
+            println!("average best laps, seconds: {:.3?}", balance(&tracks(Set::Tuning)[..60]))
+        }
+        ["rivals", "--set", "tuning"] => rivals(Set::Tuning),
+        ["rivals", "--set", "final"] => rivals(Set::Final),
+        _ => {
+            eprintln!("usage: bench speed | hashes | balance | rivals --set tuning|final");
+            std::process::exit(2);
+        }
     }
 }

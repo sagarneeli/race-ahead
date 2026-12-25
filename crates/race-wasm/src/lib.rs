@@ -89,7 +89,7 @@ impl Game {
     pub fn guide(&self) -> Vec<f32> {
         let track = self.world.track();
         let line = Line::new(track);
-        let driver = Driver::new(track, self.world.cars()[0].kind, Skill::even(0.5), 0);
+        let driver = Driver::new(track, self.world.cars()[0].kind, Skill::even(0.64), 0);
         let rows = line.side.iter().zip(driver.speeds());
         rows.flat_map(|(side, speed)| [*side as f32, *speed as f32]).collect()
     }

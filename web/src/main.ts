@@ -40,7 +40,7 @@ async function open() {
   get("about").textContent = `${((points.length * 2) / 1000).toFixed(1)} km, 3 laps, 6 cars. ${{ clear: "Clear", rain: "Rain", fog: "Fog", snow: "Snow" }[weather]} at ${{ day: "midday", dusk: "dusk", night: "night" }[time]}.`;
   trackMap(get("preview") as HTMLCanvasElement, points, 6);
 
-  const run = new Race({ code, car: 0, laps: 3, rivals: 1, seed: 7 });
+  const run = new Race({ code, car: 0, laps: 3, rivals: 3, seed: 7 });
   const scene = await Scene.load(canvas, run);
   const frames = new Frames();
   const quality = new Quality(Number(query.get("quality") ?? 0), (level) => scene.setQuality(level));

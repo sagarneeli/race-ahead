@@ -24,7 +24,7 @@ for (const line of native.trim().split("\n")) {
   const [code, car, laps, seed, hex, ...expected] = line.split(" ");
   const bytes = Uint8Array.from(Buffer.from(hex, "hex"));
   const inputs = lapInputs(bytes);
-  const game = new Game(code, Number(car), Number(laps), 2, Number(seed));
+  const game = new Game(code, Number(car), Number(laps), 3, Number(seed));
   for (let k = 0; k < inputs.length / 4; k++) {
     game.step(...inputs.subarray(k * 4, k * 4 + 4));
     if (k % 60 !== 59) continue;

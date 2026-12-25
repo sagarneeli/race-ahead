@@ -48,7 +48,7 @@ impl CarKind {
         match self {
             CarKind::Swift => Figures { top_speed: 58.0, push: 10.5, brake: 17.0, grip: 15.0 },
             CarKind::Heavy => Figures { top_speed: 63.0, push: 10.0, brake: 16.0, grip: 14.4 },
-            CarKind::Loose => Figures { top_speed: 56.0, push: 12.0, brake: 16.0, grip: 14.4 },
+            CarKind::Loose => Figures { top_speed: 60.0, push: 11.0, brake: 16.0, grip: 15.0 },
         }
     }
 

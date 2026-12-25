@@ -83,7 +83,7 @@ impl Driver {
     pub fn set_skill(&mut self, skill: Skill) {
         self.skill = skill;
         let f = self.kind.figures();
-        let brave = 0.70 + 0.25 * skill.braking;
+        let brave = 0.60 + 0.35 * skill.braking;
         // The grip a driver of this skill dares to use at a speed.
         let grip = self.kind.grip(self.weather, true) * brave * brave;
         let dares = |speed: f64| grip * (1.0 - 0.15 * speed / f.top_speed);
