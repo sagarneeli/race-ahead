@@ -4,8 +4,8 @@ Measured on 2026-12-25 against `docker compose up` on an Apple silicon laptop th
 
 | Budget | Target | Measured | |
 | --- | --- | --- | --- |
-| Reading a board, p95 | under 100 ms | 34 ms | met |
-| Checking and storing a lap, p95 | under 100 ms | 83 ms | met |
+| Reading a board, p95 | under 100 ms | 6 ms | met |
+| Checking and storing a lap, p95 | under 100 ms | 46 ms | met |
 | First download | under 3 MB | 2.90 MB | met |
 | Lighthouse accessibility | 95 | 100 | met |
 | Lighthouse performance, desktop | none set | 97 | |

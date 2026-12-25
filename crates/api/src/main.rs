@@ -44,7 +44,8 @@ fn main() -> Result<(), Failure> {
         .map(|o| o.trim().to_owned())
         .collect(),
         visitor_header: setting("VISITOR_HEADER", "x-visitor-address").parse()?,
-        replay_workers: setting("REPLAY_WORKERS", "2").parse()?,
+        // One for each processor core. More would only take turns and make everyone wait.
+        replay_workers: setting("REPLAY_WORKERS", "1").parse()?,
         replay_queue: setting("REPLAY_QUEUE", "8").parse()?,
         clock: Arc::new(now),
         model,
