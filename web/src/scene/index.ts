@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { CAR, type Race, trackPoints } from "../engine/game";
 import { type Assets, loadAssets } from "./assets";
 import { Cars } from "./cars";
+import { Film, Mirror } from "./film";
+import { Flames } from "./flame";
 import { DrivingLine } from "./line";
 import { type Mood, moodOf, readCode } from "./mood";
 import { QUALITY } from "./quality";
@@ -28,6 +30,15 @@ export class Scene {
   private grass: Grass;
   private spray: Spray;
   private glow: Glow;
+  private flames: Flames;
+  private film: Film;
+  private mirror = new Mirror();
+  private wet: boolean;
+  /** Things that a wet road does not show: the ground itself, and what flies. */
+  private unseen: THREE.Object3D[] = [];
+  private filmOn = true;
+  private boost = 0;
+  private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private sun: THREE.DirectionalLight;
   private beam = new THREE.SpotLight("#fff0d8", 0, 95, 0.42, 0.75, 0.7);
   private sunAt: THREE.Vector3;
@@ -46,10 +57,13 @@ export class Scene {
   }
 
   private constructor(private canvas: HTMLCanvasElement, private race: Race, mood: Mood, assets: Assets) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = mood.exposure;
+    this.renderer.info.autoReset = false;
+    this.film = new Film(mood.lamps ? 0.09 : 0.05);
+    this.wet = mood.wet === 1;
 
     const { place } = readCode(race.setup.code);
     const seed = race.setup.seed;
@@ -66,13 +80,14 @@ export class Scene {
     const points = (this.points = readPoints(trackPoints(race.setup.code)));
     this.line = new DrivingLine(points, race.guide());
     const soil = groundMaterial(assets, mood, place);
-    const asphalt = asphaltMaterial(assets, mood, place);
+    const asphalt = asphaltMaterial(assets, mood, place, this.mirror.uniforms);
     const ground = land(points, place, soil, seed);
     this.trees = new Trees(this.renderer, ground, place, mood, seed);
     this.grass = new Grass(points, place, mood, seed);
     this.cars = new Cars(assets, CAR_COLORS.slice(0, race.cars), mood);
     this.spray = new Spray(mood, far.clone().multiplyScalar(0.8));
     this.glow = new Glow(mood, race.cars);
+    this.flames = new Flames(race.cars);
     this.ticks.push(asphalt.tick);
     if (mood.wet === 1 || mood.snow) this.drops = falling(mood.snow ? "snow" : "rain", Math.min(1, 0.25 + mood.skyLight));
     const ridge = far.clone().multiplyScalar(0.55).lerp(new THREE.Color("#20342c").multiplyScalar(mood.skyLight), 0.35);
@@ -80,7 +95,9 @@ export class Scene {
       road(points, ground.height, { asphalt: asphalt.material, ground: soil }), ground.mesh, horizon(place, ground.bounds, ridge, seed),
       rocks(ground, rockMaterial(assets), place, seed), this.trees.group, this.grass.group, this.cars.group, this.spray.mesh, this.glow.group,
     );
-    this.scene.add(this.line.mesh);
+    this.scene.add(this.line.mesh, this.flames.mesh);
+    this.unseen.push(ground.mesh, this.grass.group, this.spray.mesh, this.line.mesh, this.cars.shade, this.glow.streaks);
+    if (this.drops) this.unseen.push(this.drops.mesh);
     if (this.drops) this.scene.add(this.drops.mesh);
     if (place === "coast") {
       const water = waterMaterial(assets, mood);
@@ -105,12 +122,19 @@ export class Scene {
     this.grass.on = q.grass;
     this.drops?.show(q.drops);
     this.spray.part = q.spray;
+    this.filmOn = q.film;
+    this.mirror.uniforms.mirrorOn.value = this.wet && q.mirror ? 1 : 0;
     this.resize();
   }
 
   resize() {
     const [w, h] = [this.canvas.clientWidth || innerWidth, this.canvas.clientHeight || innerHeight];
     this.renderer.setSize(w, h, false);
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    // Pictures that are not used take no memory.
+    const [film, mirror] = [this.filmOn ? 1 : 0, this.mirror.uniforms.mirrorOn.value / 2];
+    this.film.target.setSize(Math.max(4, size.x * film), Math.max(4, size.y * film));
+    this.mirror.target.setSize(Math.max(4, Math.ceil(size.x * mirror)), Math.max(4, Math.ceil(size.y * mirror)));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -128,7 +152,9 @@ export class Scene {
     this.heading += off * (1 - Math.exp(-passed * 7));
     const [c, s] = [Math.cos(this.heading), Math.sin(this.heading)];
     const fast = Math.min(1, me.speed / 60);
-    let fov = 58 + fast * 20;
+    this.boost += ((me.boost ? 1 : 0) - this.boost) * (1 - Math.exp(-passed * (me.boost ? 5 : 2.5)));
+    const rush = this.calm ? 0 : this.boost;
+    let fov = 50 + fast * 13 + rush * 9;
     if (this.showing) {
       this.swing += passed * 0.09;
       const a = me.heading + 0.62 + Math.sin(this.swing) * 0.3;
@@ -140,9 +166,9 @@ export class Scene {
       this.look.set(me.x - Math.sin(a) * aside, me.y + (wide ? 0.6 : -1.5), me.z + Math.cos(a) * aside);
       fov = wide ? 42 : 62;
     } else {
-      const back = 5.7 - fast * 0.5;
-      const shake = fast * fast * 0.012;
-      this.camera.position.set(me.x - c * back, me.y + 1.95 - me.slope * back + Math.sin(time * 0.05) * shake, me.z - s * back + Math.sin(time * 0.043) * shake);
+      const back = 7 - fast * 0.4 + rush * 0.5;
+      const shake = this.calm ? 0 : fast * fast * 0.01 + rush * 0.014;
+      this.camera.position.set(me.x - c * back, me.y + 2.15 - me.slope * back + Math.sin(time * 0.05) * shake, me.z - s * back + Math.sin(time * 0.043) * shake);
       this.keepInside(now[CAR.at]);
       this.look.set(me.x + c * 9, me.y + 0.95 + me.slope * 9, me.z + s * 9);
     }
@@ -169,8 +195,18 @@ export class Scene {
     for (const tick of this.ticks) tick(time / 1000);
     this.spray.draw(this.cars.placed, passed, this.renderer.domElement.height);
     this.glow.draw(this.cars.placed, this.camera);
+    // Without the film's glow, very bright flames would only turn white.
+    this.flames.draw(this.cars.placed, passed, this.filmOn ? 4 : 1.3);
     this.drops?.draw(time / 1000, this.camera.position, this.ahead.set(c * me.speed, 0, s * me.speed));
+    this.renderer.info.reset();
+    if (this.mirror.uniforms.mirrorOn.value) {
+      this.mirror.uniforms.mirrorOn.value = 0;
+      this.mirror.draw(this.renderer, this.scene, this.camera, me, this.unseen);
+      this.mirror.uniforms.mirrorOn.value = 1;
+    }
+    this.renderer.setRenderTarget(this.filmOn ? this.film.target : null);
     this.renderer.render(this.scene, this.camera);
+    if (this.filmOn) this.film.draw(this.renderer, this.showing || this.calm ? 0 : fast * fast * 0.05 + rush * 0.09, time);
   }
 
   /** Keeps the camera on the driver's side of the rail. */
@@ -194,8 +230,14 @@ export class Scene {
   }
 
   /** Prepares every shader now, so that the first corner does not stutter. */
-  ready() {
-    return this.renderer.compileAsync(this.scene, this.camera);
+  async ready() {
+    // Shaders differ with and without the film, and quality may drop mid-race.
+    for (const target of [this.film.target, null]) {
+      this.renderer.setRenderTarget(target);
+      const done = this.renderer.compileAsync(this.scene, this.camera);
+      this.renderer.setRenderTarget(null);
+      await done;
+    }
   }
 
   end() {
@@ -204,6 +246,8 @@ export class Scene {
       mesh.geometry?.dispose();
       for (const m of [mesh.material ?? []].flat()) m.dispose();
     });
+    this.film.target.dispose();
+    this.mirror.target.dispose();
     this.renderer.dispose();
   }
 }

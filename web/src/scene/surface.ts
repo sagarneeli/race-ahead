@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Assets } from "./assets";
+import type { Mirror } from "./film";
 import type { Mood, Place } from "./mood";
 
 const HEAD = `
@@ -10,7 +11,7 @@ const HEAD = `
   vec3 bend(vec3 up, vec3 n, float much) { return normalize(up + vec3(n.x, 0.0, -n.y) * much); }
 `;
 
-function shaped(material: THREE.MeshStandardMaterial, uniforms: Record<string, THREE.IUniform>, head: string, color: string, rough: string, normal: string, vertex = { head: "", main: "" }) {
+function shaped(material: THREE.MeshStandardMaterial, uniforms: Record<string, THREE.IUniform>, head: string, color: string, rough: string, normal: string, vertex = { head: "", main: "" }, light = "") {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = "varying vec3 vAt; varying vec3 vUp;\n" + vertex.head + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -18,9 +19,10 @@ function shaped(material: THREE.MeshStandardMaterial, uniforms: Record<string, T
     s.fragmentShader = HEAD + head + "\n" + s.fragmentShader
       .replace("#include <map_fragment>", color)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor = ${rough};`)
-      .replace("#include <normal_fragment_maps>", `normal = normalize((viewMatrix * vec4(${normal}, 0.0)).xyz);`);
+      .replace("#include <normal_fragment_maps>", `normal = normalize((viewMatrix * vec4(${normal}, 0.0)).xyz);`)
+      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + light);
   };
-  material.customProgramCacheKey = () => color + rough + normal;
+  material.customProgramCacheKey = () => color + rough + normal + light;
   return material;
 }
 
@@ -31,7 +33,7 @@ export function groundMaterial(a: Assets, mood: Mood, place: Place) {
   const [main, other] = ({ coast: ["grass", "forest"], forest: ["grass", "forest"], mountain: ["grass", "rock"] } as const)[place];
   const uniforms = {
     ...shared(a, mood),
-    tone: { value: new THREE.Color(...(({ coast: [0.85, 0.95, 0.62], forest: [0.4, 0.56, 0.24], mountain: [0.8, 0.82, 0.62] } as const)[place])) },
+    tone: { value: new THREE.Color(...(({ coast: [0.6, 0.78, 0.4], forest: [0.4, 0.56, 0.24], mountain: [0.8, 0.82, 0.62] } as const)[place])) },
     mainMap: { value: a.ground[main].color }, otherMap: { value: a.ground[other].color }, rockMap: { value: a.ground.rock.color },
     mainBump: { value: a.ground[main].normal }, rockBump: { value: a.ground.rock.normal },
   };
@@ -53,11 +55,11 @@ export function groundMaterial(a: Assets, mood: Mood, place: Place) {
 
 /** Asphalt with painted lines, curbs, rubber on the racing line and puddles.
  *  Lines are worked out for each pixel, so they stay sharp at any distance. */
-export function asphaltMaterial(a: Assets, mood: Mood, place: Place) {
+export function asphaltMaterial(a: Assets, mood: Mood, place: Place, mirror: Mirror["uniforms"]) {
   const beside = place === "forest" ? "forest" : "grass";
-  const uniforms = { ...shared(a, mood), roadMap: { value: a.ground.asphalt.color }, roadBump: { value: a.ground.asphalt.normal }, besideMap: { value: a.ground[beside].color }, time: { value: 0 } };
+  const uniforms = { ...shared(a, mood), ...mirror, roadMap: { value: a.ground.asphalt.color }, roadBump: { value: a.ground.asphalt.normal }, besideMap: { value: a.ground[beside].color }, time: { value: 0 } };
   const material = shaped(new THREE.MeshStandardMaterial({ metalness: 0 }), uniforms,
-    `varying vec4 vLane; uniform sampler2D roadMap, roadBump, besideMap; uniform float time; float pool; float edge; float paint;
+    `varying vec4 vLane; uniform sampler2D roadMap, roadBump, besideMap, mirrorMap; uniform mat4 mirrorFrom; uniform float mirrorOn; uniform float time; float pool; float edge; float paint;
      float band(float x, float from, float to) { float w = fwidth(x) + 1e-4; return smoothstep(from - w, from + w, x) * (1.0 - smoothstep(to - w, to + w, x)); }`,
     `float side = vLane.x; float halfWide = vLane.y; float along = vLane.z; float curve = vLane.w;
      vec4 broad = texture2D(noiseMap, vAt.xz * 0.012);
@@ -86,7 +88,17 @@ export function asphaltMaterial(a: Assets, mood: Mood, place: Place) {
      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.79, 0.85), snow * smoothstep(0.35, 0.75, fine * 0.5 + 0.5 * broad.r + edge * 0.5 - rubber * 0.35));`,
     "mix(mix(0.92, 0.6, edge * 0.5), mix(0.3 + 0.12 * fine, 0.04, pool), wet)",
     `bend(normalize(vUp), texture2D(roadBump, vAt.xz * 0.31).xyz * 2.0 - 1.0 + pool * 0.35 * (texture2D(noiseMap, vAt.xz * 0.9 + vec2(time * 0.9, -time * 0.7)).xyz - 0.5), mix(0.8, 0.45, wet) * (1.0 - 0.93 * pool))`,
-    { head: "attribute vec4 lane; varying vec4 vLane;\n", main: "vLane = lane;" });
+    { head: "attribute vec4 lane; varying vec4 vLane;\n", main: "vLane = lane;" },
+    // Where the road is wet it shows the scene, bent by the water and softer
+    // where only a film of it lies.
+    `if (mirrorOn > 0.5) {
+       vec4 there = mirrorFrom * vec4(vAt, 1.0);
+       vec3 lean = inverseTransformDirection(normal, viewMatrix);
+       vec2 spot = there.xy / there.w + lean.xz * vec2(0.05, 0.22);
+       float away = length(cameraPosition - vAt);
+       vec3 shown = textureLod(mirrorMap, clamp(spot, 0.002, 0.998), mix(3.6, 0.8, pool)).rgb;
+       radiance = mix(radiance, shown, wet * (1.0 - edge) * (1.0 - smoothstep(45.0, 110.0, away)));
+     }`);
   return { material, tick: (time: number) => void (uniforms.time.value = time % 100) };
 }
 

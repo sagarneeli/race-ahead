@@ -13,9 +13,31 @@ const RADIUS = 0.357;
 const SLIM = new THREE.Vector3(1, 1, 0.76);
 const NEAR = 11;
 
+/** Polished surfaces show the trees and the road going by, not only the sky.
+ *  The line of trees is worked out from where the reflection would meet it. */
+function reflect(s: THREE.WebGLProgramParametersWithUniforms, assets: Assets, mood: Mood, coat: boolean) {
+  const { r, g, b } = assets.sky.horizon.clone().multiplyScalar(mood.skyLight);
+  s.uniforms.noiseMap = { value: assets.noise };
+  s.uniforms.woods = { value: new THREE.Color(r * 0.1, g * 0.13, b * 0.07) };
+  s.uniforms.tar = { value: new THREE.Color(r * 0.13, g * 0.13, b * 0.14) };
+  s.vertexShader = "varying vec3 vWorld;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+    vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
+  s.fragmentShader = `varying vec3 vWorld; uniform sampler2D noiseMap; uniform vec3 woods, tar;
+    vec3 around(vec3 seen, vec3 n, vec3 eye, float rough) {
+      vec3 r = normalize((vec4(reflect(-eye, n), 0.0) * viewMatrix).xyz);
+      vec2 met = vWorld.xz + r.xz / max(0.15, length(r.xz)) * 16.0;
+      float tall = 0.07 + 0.3 * texture2D(noiseMap, met * 0.021).g + 0.09 * texture2D(noiseMap, met * 0.13).r;
+      float soft = 0.015 + rough * 0.5;
+      seen = mix(woods, seen, smoothstep(tall - soft, tall + soft, r.y));
+      return mix(tar, seen, smoothstep(-soft, soft, r.y + 0.01));
+    }\n` + s.fragmentShader.replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
+      radiance = around(radiance, geometryNormal, geometryViewDir, material.roughness);
+      ${coat ? "clearcoatRadiance = around(clearcoatRadiance, geometryClearcoatNormal, geometryViewDir, 0.0);" : ""}`);
+}
+
 /** Every vertex says how it looks: metal, rough, painted, and which light it
  *  belongs to. One material can then draw the whole car. */
-function shell(mood: Mood) {
+function shell(assets: Assets, mood: Mood) {
   const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 });
   m.onBeforeCompile = (s) => {
     s.uniforms.lamps = { value: mood.lamps };
@@ -29,6 +51,7 @@ function shell(mood: Mood) {
         float head = step(0.25, vLook.a) * step(vLook.a, 0.4); float tail = step(0.6, vLook.a) * step(vLook.a, 0.72);
         totalEmissiveRadiance = vec3(1.0, 0.95, 0.85) * head * (0.5 + 5.0 * lamps) + vec3(1.0, 0.012, 0.006) * tail * (0.2 + 0.9 * lamps + 2.4 * vPaint.a);`)
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= vLook.b;");
+    reflect(s, assets, mood, true);
   };
   return m;
 }
@@ -39,7 +62,7 @@ export class Cars {
   readonly group = new THREE.Group();
   readonly placed: Placed[] = [];
   private body: Record<"near" | "far", { body: THREE.InstancedMesh; glass: THREE.InstancedMesh; wheel: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute }>;
-  private shade: THREE.InstancedMesh;
+  readonly shade: THREE.InstancedMesh;
   private caster: THREE.InstancedMesh;
   private colors: THREE.Color[];
   private spin: number[];
@@ -51,8 +74,9 @@ export class Cars {
     this.colors = colors.map((c) => new THREE.Color(c));
     const n = colors.length;
     [this.spin, this.steer, this.speeds, this.brakes] = Array.from({ length: 4 }, () => Array<number>(n).fill(0));
-    const material = shell(mood);
+    const material = shell(assets, mood);
     const glass = new THREE.MeshStandardMaterial({ color: "#06080a", metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.82 });
+    glass.onBeforeCompile = (s) => reflect(s, assets, mood, false);
     const make = (level: "near" | "far") => {
       const paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
       const wheelPaint = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 4);
@@ -86,7 +110,7 @@ export class Cars {
   static at(before: Float32Array, now: Float32Array, car: number, t: number) {
     const o = car * PER_CAR;
     const mix = (k: number) => before[o + k] + (now[o + k] - before[o + k]) * t;
-    return { x: mix(CAR.x), y: mix(CAR.y), z: mix(CAR.z), heading: angle(before[o + CAR.heading], now[o + CAR.heading], t), slope: mix(CAR.slope), bank: mix(CAR.bank), speed: mix(CAR.speed), slide: mix(CAR.slide) };
+    return { x: mix(CAR.x), y: mix(CAR.y), z: mix(CAR.z), heading: angle(before[o + CAR.heading], now[o + CAR.heading], t), slope: mix(CAR.slope), bank: mix(CAR.bank), speed: mix(CAR.speed), slide: mix(CAR.slide), boost: now[o + CAR.boost] };
   }
 
   private turn = new THREE.Euler(0, 0, 0, "YZX");

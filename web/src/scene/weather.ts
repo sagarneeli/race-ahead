@@ -132,6 +132,9 @@ export class Glow {
   readonly group = new THREE.Group();
   private halo: THREE.InstancedMesh;
   private streak: THREE.InstancedMesh;
+  get streaks() {
+    return this.streak;
+  }
 
   constructor(private mood: Mood, cars: number) {
     const spot = (paint: (g: CanvasRenderingContext2D) => void) => new THREE.MeshBasicMaterial({ map: drawn(64, 64, paint), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
