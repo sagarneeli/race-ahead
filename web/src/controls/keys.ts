@@ -9,14 +9,16 @@ const KEYS: Record<string, string> = {
   ShiftLeft: "nitro", ShiftRight: "nitro", KeyN: "nitro",
 };
 
-export function keys(): Source {
+/** `when` says whether the race wants keys now. Menus need the same ones. */
+export function keys(when: () => boolean): Source {
   const down = new Set<string>();
   let steer = 0;
   const press = (e: KeyboardEvent) => {
     const action = KEYS[e.code];
     if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.type === "keydown") down.add(action);
-    else down.delete(action);
+    if (e.type === "keyup") return void down.delete(action);
+    if (!when()) return;
+    down.add(action);
     e.preventDefault();
   };
   const clear = () => down.clear();

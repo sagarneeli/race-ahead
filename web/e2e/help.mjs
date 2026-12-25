@@ -11,7 +11,7 @@ page.on("console", (m) => m.type() === "error" && check("no errors", false, m.te
 
 /** Average loudness over a moment, and the pitch of the strongest low note. */
 const listen = () => page.evaluate(async () => {
-  const s = globalThis.roughRace.sound();
+  const s = globalThis.raceAhead.sound();
   const ear = (globalThis.ear ??= s.out.connect(new AnalyserNode(s.ctx, { fftSize: 32768 })));
   await new Promise((r) => setTimeout(r, 750));
   const wave = new Float32Array(ear.fftSize);
@@ -27,10 +27,10 @@ const open = async (query) => {
   await page.goto("http://localhost:5183/?" + query);
   await page.getByRole("button", { name: "Start race" }).waitFor({ timeout: 40000 });
 };
-const now = (k) => page.evaluate((k) => globalThis.roughRace.run.now[k], k);
+const now = (k) => page.evaluate((k) => globalThis.raceAhead.run.now[k], k);
 
 await open("track=1");
-check("silent before a tap", (await page.evaluate(() => globalThis.roughRace.sound())) === undefined);
+check("silent before a tap", (await page.evaluate(() => globalThis.raceAhead.sound())) === undefined);
 await page.getByRole("button", { name: "Start race" }).click();
 await page.waitForTimeout(3600);
 const idle = await listen();
@@ -53,12 +53,12 @@ await page.waitForTimeout(3000);
 await page.screenshot({ path: out + "/rail-rest.png" });
 await page.keyboard.up("ArrowLeft");
 
-const line = page.locator("#switches").getByRole("checkbox", { name: "Driving line" });
+const line = page.locator(".switches.round").getByRole("checkbox", { name: "Driving line" });
 check("line starts on", await line.isChecked());
 await line.click({ force: true });
-check("a tap turns the line off", !(await page.evaluate(() => globalThis.roughRace.scene.lineOn)));
+check("a tap turns the line off", !(await page.evaluate(() => globalThis.raceAhead.scene.lineOn)));
 await open("track=1");
-const menu = page.locator("#options");
+const menu = page.locator("#menu .switches");
 check("the choice is kept", !(await menu.getByRole("checkbox", { name: "Driving line" }).isChecked()) && (await menu.getByRole("checkbox", { name: "Sound" }).isChecked()));
 await page.screenshot({ path: out + "/menu.png" });
 await menu.getByRole("checkbox", { name: "Driving line" }).click({ force: true });

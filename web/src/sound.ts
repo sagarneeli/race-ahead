@@ -45,7 +45,6 @@ export class Sound {
   private rain = this.hiss("bandpass", 5200, 0.4);
   private jet = this.hiss("bandpass", 700, 0.9);
   private lastHit = -1;
-  private away = () => void (document.hidden ? this.ctx.suspend() : this.ctx.resume());
 
   constructor(private wet: number, on: boolean) {
     const limit = this.ctx.createDynamicsCompressor();
@@ -55,12 +54,16 @@ export class Sound {
     this.out.connect(limit).connect(this.ctx.destination);
     this.engines = [this.engine(1), this.engine(2), this.engine(3)];
     this.rain.gain.gain.value = wet === 1 ? 0.035 : 0;
-    document.addEventListener("visibilitychange", this.away);
     void this.ctx.resume();
   }
 
   set on(v: boolean) {
     this.out.gain.setTargetAtTime(v ? 0.8 : 0, this.ctx.currentTime, 0.04);
+  }
+
+  /** Silent while the race is paused. */
+  hold(still: boolean) {
+    void (still ? this.ctx.suspend() : this.ctx.resume());
   }
 
   private makeNoise() {
@@ -166,7 +169,6 @@ export class Sound {
   /** Lets the last notes ring, then stops for good. */
   end() {
     for (const n of [...this.engines, this.tires, this.rumble, this.wind, this.spray, this.rain, this.jet]) n.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
-    document.removeEventListener("visibilitychange", this.away);
     setTimeout(() => void this.ctx.close(), 2500);
   }
 }

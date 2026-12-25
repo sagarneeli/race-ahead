@@ -5,7 +5,7 @@ import { Cars } from "./cars";
 import { Film, Mirror } from "./film";
 import { Flames } from "./flame";
 import { DrivingLine } from "./line";
-import { type Mood, moodOf, readCode } from "./mood";
+import { type Mood, moodOf, readCode, type Time } from "./mood";
 import { QUALITY } from "./quality";
 import { readPoints, road, type RoadPoint, WALL } from "./road";
 import { Grass, horizon, land, rocks, Trees } from "./scenery";
@@ -39,7 +39,9 @@ export class Scene {
   private filmOn = true;
   private dome: THREE.Mesh;
   private boost = 0;
-  private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private still = matchMedia("(prefers-reduced-motion: reduce)");
+  /** How much the view shakes, smears and leans in this picture. */
+  readonly motion = { shake: 0, blur: 0, tilt: 0 };
   private sun: THREE.DirectionalLight;
   private beam = new THREE.SpotLight("#fff0d8", 0, 95, 0.42, 0.75, 0.7);
   private sunAt: THREE.Vector3;
@@ -50,8 +52,8 @@ export class Scene {
   private lastTime = 0;
   private swing = 0;
 
-  static async load(canvas: HTMLCanvasElement, race: Race) {
-    const mood = moodOf(race.setup.code);
+  static async load(canvas: HTMLCanvasElement, race: Race, time?: Time) {
+    const mood = moodOf(race.setup.code, time);
     const scene = new Scene(canvas, race, mood, await loadAssets(mood));
     scene.draw(1, 0);
     return scene;
@@ -154,26 +156,34 @@ export class Scene {
     const [c, s] = [Math.cos(this.heading), Math.sin(this.heading)];
     const fast = Math.min(1, me.speed / 60);
     this.boost += ((me.boost ? 1 : 0) - this.boost) * (1 - Math.exp(-passed * (me.boost ? 5 : 2.5)));
-    const rush = this.calm ? 0 : this.boost;
+    const calm = this.still.matches;
+    const rush = calm ? 0 : this.boost;
+    const { motion } = this;
+    motion.shake = calm || this.showing ? 0 : fast * fast * 0.01 + rush * 0.014;
+    motion.blur = calm || this.showing || !this.filmOn ? 0 : fast * fast * 0.05 + rush * 0.09;
+    // The view leans into a turn, by two degrees or so.
+    motion.tilt = calm || this.showing ? 0 : Math.max(-0.045, Math.min(0.045, off * fast * 0.4));
     let fov = 50 + fast * 13 + rush * 9;
     if (this.showing) {
       this.swing += passed * 0.09;
       const a = me.heading + 0.62 + Math.sin(this.swing) * 0.3;
-      const wide = this.camera.aspect > 1.2;
+      const wide = this.camera.aspect > 1;
       const out = wide ? 6.4 : 8.2;
       this.camera.position.set(me.x + Math.cos(a) * out, me.y + 1.25, me.z + Math.sin(a) * out);
-      // The car stands to the right of the menu, or above it on a tall screen.
-      const aside = wide ? -1.7 : 0;
-      this.look.set(me.x - Math.sin(a) * aside, me.y + (wide ? 0.6 : -1.5), me.z + Math.cos(a) * aside);
+      this.look.set(me.x, me.y + (wide ? 0.6 : -1.5), me.z);
+      // The car stands in the middle of what the menu leaves free, or above it on a tall screen.
+      const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
+      if (wide) this.camera.setViewOffset(w, h, -Math.min(w * 0.48, 540) / 2, 0, w, h);
       fov = wide ? 42 : 62;
     } else {
       const back = 7 - fast * 0.4 + rush * 0.5;
-      const shake = this.calm ? 0 : fast * fast * 0.01 + rush * 0.014;
-      this.camera.position.set(me.x - c * back, me.y + 2.15 - me.slope * back + Math.sin(time * 0.05) * shake, me.z - s * back + Math.sin(time * 0.043) * shake);
+      this.camera.position.set(me.x - c * back, me.y + 2.15 - me.slope * back + Math.sin(time * 0.05) * motion.shake, me.z - s * back + Math.sin(time * 0.043) * motion.shake);
       this.keepInside(now[CAR.at]);
       this.look.set(me.x + c * 9, me.y + 0.95 + me.slope * 9, me.z + s * 9);
     }
+    if (!this.showing && this.camera.view?.enabled) this.camera.clearViewOffset();
     this.camera.lookAt(this.look);
+    this.camera.rotateZ(-motion.tilt);
     if (Math.abs(fov - this.camera.fov) > 0.1) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -208,7 +218,7 @@ export class Scene {
     }
     this.renderer.setRenderTarget(this.filmOn ? this.film.target : null);
     this.renderer.render(this.scene, this.camera);
-    if (this.filmOn) this.film.draw(this.renderer, this.showing || this.calm ? 0 : fast * fast * 0.05 + rush * 0.09, time);
+    if (this.filmOn) this.film.draw(this.renderer, motion.blur, time);
   }
 
   /** Keeps the camera on the driver's side of the rail. */
@@ -251,6 +261,8 @@ export class Scene {
     this.film.target.dispose();
     this.mirror.target.dispose();
     this.renderer.dispose();
+    // Browsers allow only a few 3D views at once, so this one is given back now.
+    if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
   }
 }
 

@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 export async function autopilot(page: Page) {
   await page.evaluate(async () => {
     const { trackPoints } = await import(/* @vite-ignore */ "/src/engine/game.ts" as string);
-    const { run } = (globalThis as any).roughRace;
+    const { run } = (globalThis as any).raceAhead;
     const flat: Float32Array = trackPoints(run.setup.code);
     const n = flat.length / 8;
     const held = new Set<string>();

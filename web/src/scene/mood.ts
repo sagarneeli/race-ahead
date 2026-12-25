@@ -31,8 +31,9 @@ export type Mood = {
   snow: number;
 };
 
-export function moodOf(code: string): Mood {
-  const { weather, time } = readCode(code);
+export function moodOf(code: string, hour?: Time): Mood {
+  const { weather, time: own } = readCode(code);
+  const time = hour ?? own;
   const grey = weather !== "clear";
   const light = { day: 1, dusk: 0.42, night: 0.05 }[time];
   return {

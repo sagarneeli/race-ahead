@@ -177,7 +177,8 @@ export class Glow {
       const d = Math.hypot(dx, dz);
       const facing = Math.max(0, ((dx * cos + dz * sin) / d) * (front ? 1 : -1));
       const power = facing * (front ? this.mood.lamps * 0.9 : 0.12 + this.mood.lamps * 0.35 + c.brake * 0.6);
-      const size = (front ? 1.25 : 0.8) * (1 + d * 0.014);
+      // Seen from close by, a wide glow would be cut off where it meets the car and the road.
+      const size = (front ? 1.25 * Math.min(1, 0.1 + d * 0.055) : 0.8) * (1 + d * 0.014);
       this.m.makeRotationFromQuaternion(camera.quaternion).scale(new THREE.Vector3(size, size, size)).setPosition(x + (dx / d) * 0.12, y, z + (dz / d) * 0.12);
       this.halo.setMatrixAt(n, this.m);
       this.halo.setColorAt(n, front ? this.color.setRGB(power, power * 0.93, power * 0.8) : this.color.setRGB(power, power * 0.05, power * 0.03));

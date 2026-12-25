@@ -1,0 +1,35 @@
+/* Every color, size and corner in one place. The panels over the road stay dark
+   in both themes, because the road behind them can be snow or night. */
+:root {
+  color-scheme: light dark;
+  --sheet: light-dark(#f2f4f5, #0e1317);
+  --field: light-dark(#ffffff, #1b2228);
+  --field-hover: light-dark(#e3e8eb, #27313a);
+  --chosen: light-dark(#141b21, #f2f5f7);
+  --chosen-ink: light-dark(#f7f9fa, #0b0f13);
+  --ink: light-dark(#141b21, #f2f5f7);
+  --soft: light-dark(#4b5761, #aeb9c2);
+  --edge: light-dark(#8b98a2, #64717c);
+  --hot: #ff5a2e;
+  --hot-hover: #ff7852;
+  --hot-ink: #190500;
+  --hot-text: light-dark(#c2350c, #ff6b42);
+  --nitro: #4cc9ff;
+  --focus: light-dark(#0b5fd0, #ffffff);
+  --shade: 0 18px 50px rgb(4 8 12 / 0.38);
+  --round: 8px;
+  --round-big: 14px;
+  --left: max(20px, env(safe-area-inset-left));
+  --right: max(20px, env(safe-area-inset-right));
+  --top: max(16px, env(safe-area-inset-top));
+  --bottom: max(18px, env(safe-area-inset-bottom));
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+.on-road {
+  --panel: rgb(10 14 18 / 0.8);
+  --ink: #f5f8fa;
+  --soft: #ccd5dc;
+  --edge: rgb(255 255 255 / 0.3);
+  --focus: #ffffff;
+  color: var(--ink);
+}

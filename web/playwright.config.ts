@@ -1,0 +1,28 @@
+import { defineConfig } from "@playwright/test";
+
+const sizes = {
+  desktop: { width: 1440, height: 900 },
+  tablet: { width: 1024, height: 768 },
+  phone: { width: 915, height: 412 },
+};
+const gpu = process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  retries: process.env.CI ? 1 : 0,
+  // Races share one graphics chip, so they take turns.
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: process.env.BASE_URL ?? "http://localhost:5190",
+    trace: "retain-on-failure",
+    // Both themes: THEME=dark npx playwright test
+    colorScheme: process.env.THEME === "dark" ? "dark" : "light",
+    launchOptions: { args: [...gpu, "--ignore-gpu-blocklist"] },
+  },
+  webServer: process.env.BASE_URL ? undefined : { command: "npm run dev -- --port 5190 --strictPort", port: 5190, reuseExistingServer: true },
+  projects: Object.entries(sizes).map(([name, viewport]) => ({ name, use: { viewport, hasTouch: name !== "desktop", isMobile: name === "phone" } })),
+});

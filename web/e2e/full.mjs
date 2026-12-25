@@ -10,7 +10,7 @@ const { autopilot } = await import("./autopilot.ts");
 await autopilot(page);
 await page.getByRole("button", { name: "Race again" }).waitFor({ timeout: 300000 });
 await page.screenshot({ path: process.argv[2] });
-console.log(await page.evaluate(() => { const { scene, frames, quality } = globalThis.roughRace; const { calls, triangles } = scene.renderer.info.render; return JSON.stringify({ ...frames.report(quality.level), calls, triangles }); }));
+console.log(await page.evaluate(() => { const { scene, frames, quality } = globalThis.raceAhead; const { calls, triangles } = scene.renderer.info.render; return JSON.stringify({ ...frames.report(quality.level), calls, triangles }); }));
 await page.getByRole("button", { name: "Race again" }).click();
 await page.getByRole("button", { name: "Start race" }).waitFor({ timeout: 40000 });
 await browser.close();

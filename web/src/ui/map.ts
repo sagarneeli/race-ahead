@@ -2,6 +2,8 @@ import type { RoadPoint } from "../scene/road";
 
 /** Draws the track to fit a canvas, and gives back where a place falls on it. */
 export function trackMap(canvas: HTMLCanvasElement, points: Pick<RoadPoint, "x" | "z">[], pad = 10) {
+  // The road takes the color of the text around it, in either theme.
+  const road = getComputedStyle(canvas).color;
   const scale = Math.min(devicePixelRatio, 2);
   const [w, h] = [canvas.clientWidth, canvas.clientHeight];
   canvas.width = w * scale;
@@ -19,10 +21,13 @@ export function trackMap(canvas: HTMLCanvasElement, points: Pick<RoadPoint, "x" 
     g.setTransform(scale, 0, 0, scale, 0, 0);
     g.clearRect(0, 0, w, h);
     g.lineJoin = "round";
-    g.strokeStyle = "rgba(6, 9, 12, 0.55)";
-    g.lineWidth = 7;
-    g.stroke(path);
-    g.strokeStyle = "#f3f6f8";
+    if (dots.length) {
+      // Keeps the line clear of whatever is behind the map.
+      g.strokeStyle = "rgba(6, 9, 12, 0.55)";
+      g.lineWidth = 7;
+      g.stroke(path);
+    }
+    g.strokeStyle = road;
     g.lineWidth = 3;
     g.stroke(path);
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
