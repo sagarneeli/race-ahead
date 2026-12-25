@@ -1,7 +1,7 @@
 //! Computer drivers. They press the same pedals as the player and are given
 //! no help: skill only changes how well they drive.
 
-use crate::car::{Car, CarKind};
+use crate::car::{Car, CarKind, BOOST_TOP};
 use crate::lap::Input;
 use crate::line::Line;
 use crate::math::{cos, sin, Rng};
@@ -91,7 +91,9 @@ impl Driver {
         self.speed = (self.line.curve.iter())
             .map(|c| {
                 let flat_out = (dares(f.top_speed * 0.6) / c.abs().max(1e-6)).sqrt();
-                (dares(flat_out.min(f.top_speed)) / c.abs().max(1e-6)).sqrt().min(f.top_speed)
+                // Nitro can take a car past its own top speed.
+                let top = f.top_speed * BOOST_TOP;
+                (dares(flat_out.min(top)) / c.abs().max(1e-6)).sqrt().min(top)
             })
             .collect();
         // Slow down in time for the next corner. What the tires spend on
@@ -162,6 +164,11 @@ impl Driver {
         } else {
             0
         };
-        Input { steer, gas, brake, flags }
+        // Nitro is for the way out of a corner and for straights. Better
+        // drivers use it more often.
+        let ready = car.boosting || car.nitro > 0.95 - 0.6 * self.skill.line;
+        let clear = over < -6.0 && car.speed > 15.0 && steer.abs() < 60;
+        let nitro = if ready && clear && flags == 0 { Input::NITRO } else { 0 };
+        Input { steer, gas, brake, flags: flags | nitro }
     }
 }

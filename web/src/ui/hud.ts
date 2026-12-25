@@ -41,6 +41,15 @@ export class Hud {
     get("revs").style.transform = `scaleX(${g.revs.toFixed(3)})`;
     get("revs").classList.toggle("high", g.revs > 0.92);
 
+    const tank = race.now[CAR.nitro];
+    const boost = race.now[CAR.boost] > 0;
+    // Below this the engine does not light it again.
+    const state = boost ? "burning" : tank < 0.15 ? "low" : "";
+    for (const id of ["tank", "nitro"]) {
+      get(id).style.setProperty("--tank", tank.toFixed(3));
+      if (get(id).dataset.state !== state) get(id).dataset.state = state;
+    }
+
     this.put("place", String(race.place()));
     const lap = Math.max(1, Math.min(race.setup.laps, Math.floor(race.now[CAR.at] / this.length) + 1));
     if (lap > this.lap) {

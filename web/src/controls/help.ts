@@ -12,6 +12,6 @@ export function safeSpeed(guide: Float32Array, at: number, speed: number) {
 export function brakingHelp(c: Controls, speed: number, safe: number): Controls {
   if (c.drift) return c;
   const over = speed - safe;
-  if (over > 0) return { ...c, gas: 0, brake: Math.max(c.brake, Math.min(1, over * 0.35)) };
-  return { ...c, gas: Math.min(c.gas, -over * 0.65) };
+  if (over > 0) return { ...c, nitro: false, gas: 0, brake: Math.max(c.brake, Math.min(1, over * 0.35)) };
+  return { ...c, nitro: c.nitro && over < -4, gas: Math.min(c.gas, -over * 0.65) };
 }

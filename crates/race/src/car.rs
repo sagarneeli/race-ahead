@@ -14,6 +14,16 @@ pub const VERGE: f64 = 3.2;
 const HALF_LONG: f64 = 1.95;
 const HALF_WIDE: f64 = 1.05;
 const GRAVITY: f64 = 9.81;
+/// Nitro: how hard it pushes, in metres per second squared, and how much it
+/// raises the top speed. It pushes the car itself, so tires do not limit it.
+const BOOST: f64 = 8.0;
+pub(crate) const BOOST_TOP: f64 = 1.15;
+/// Seconds for a full tank to burn, to fill by itself, and to fill in a drift.
+const BURN: f64 = 3.0;
+const FILL: f64 = 28.0;
+const FILL_DRIFTING: f64 = 5.0;
+/// The least that lights it again.
+const SPARK: f64 = 0.15;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CarKind {
@@ -72,6 +82,11 @@ pub struct Car {
     /// Time at the end of each third of a lap, in milliseconds.
     pub splits: Vec<u32>,
     pub finished: Option<u32>,
+    /// What is in the nitro tank, 0 to 1.
+    pub nitro: f64,
+    pub boosting: bool,
+    /// The fastest the car may go now. It falls slowly after a boost.
+    top: f64,
     /// Engine steps for which the car may not move.
     pub(crate) held: u32,
     pub(crate) near: usize,
@@ -100,6 +115,9 @@ impl Car {
             at,
             splits: vec![],
             finished: None,
+            nitro: 0.5,
+            boosting: false,
+            top: kind.figures().top_speed,
             held: 0,
             near: 0,
             turns: 0,
@@ -137,6 +155,7 @@ impl Car {
     pub(crate) fn drive(&mut self, track: &Track, weather: Weather, input: Input) -> Moved {
         if self.held > 0 {
             self.held -= 1;
+            self.boosting = false;
             return Moved::default();
         }
         let f = self.kind.figures();
@@ -170,6 +189,7 @@ impl Car {
         let sideways =
             grip * (1.0 - used * used).max(0.2).sqrt() * if drifting { 0.6 } else { 1.0 };
         let resist = 0.3 + (f.push - 0.3) * fast * fast + if self.on_road { 0.0 } else { 3.0 };
+        let along = along + self.burn(input, drifting && across.abs() > 1.0 && self.on_road);
         let mut new_ahead = ahead + along * DT;
         new_ahead -= (resist * DT).min(new_ahead.abs()).copysign(new_ahead);
         let new_across = across - (across.abs().min(sideways * DT)).copysign(across);
@@ -195,8 +215,24 @@ impl Car {
         self.keep_inside(track)
     }
 
+    /// Burns or fills the nitro tank, and gives the push.
+    fn burn(&mut self, input: Input, sliding: bool) -> f64 {
+        let asked = input.flags & Input::NITRO != 0 && input.brake == 0;
+        self.boosting = asked && self.nitro > if self.boosting { 0.0 } else { SPARK };
+        let normal = self.kind.figures().top_speed;
+        if self.boosting {
+            self.nitro = (self.nitro - DT / BURN).max(0.0);
+            self.top = normal * BOOST_TOP;
+            return BOOST;
+        }
+        let fill = if sliding { FILL_DRIFTING } else { FILL };
+        self.nitro = (self.nitro + DT / fill).min(1.0);
+        self.top = (self.top - 6.0 * DT).max(normal);
+        0.0
+    }
+
     fn cap_speed(&mut self) {
-        let top = self.kind.figures().top_speed;
+        let top = self.top;
         let v = self.velocity;
         let speed = (v[0] * v[0] + v[1] * v[1]).sqrt();
         if speed > top {

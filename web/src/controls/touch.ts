@@ -3,15 +3,15 @@ import type { Source } from "./index";
 /** Pixels from where the thumb landed to full steering. */
 const REACH = 70;
 
-/** Drag anywhere on `area` to steer. Buttons brake, drift and reset. The car
+/** Drag anywhere on `area` to steer. Buttons brake, drift, boost and reset. The car
  *  accelerates by itself. */
-export function touch(area: HTMLElement, buttons: { brake: HTMLElement; drift: HTMLElement; reset: HTMLElement }): Source {
+export function touch(area: HTMLElement, buttons: { brake: HTMLElement; drift: HTMLElement; reset: HTMLElement; nitro: HTMLElement }): Source {
   const stop = new AbortController();
   const on = { signal: stop.signal };
   let finger: number | null = null;
   let from = 0;
   let steer = 0;
-  const held = { brake: false, drift: false, reset: false };
+  const held = { brake: false, drift: false, reset: false, nitro: false };
 
   area.addEventListener("pointerdown", (e) => {
     if (finger !== null) return;
@@ -35,13 +35,13 @@ export function touch(area: HTMLElement, buttons: { brake: HTMLElement; drift: H
   area.addEventListener("pointerup", lift, on);
   area.addEventListener("pointercancel", lift, on);
 
-  for (const name of ["brake", "drift", "reset"] as const) {
+  for (const name of ["brake", "drift", "reset", "nitro"] as const) {
     const set = (v: boolean) => () => void (held[name] = v);
     buttons[name].addEventListener("pointerdown", set(true), on);
     for (const end of ["pointerup", "pointercancel", "pointerleave"]) buttons[name].addEventListener(end, set(false), on);
   }
   return {
-    read: () => ({ steer, gas: held.brake ? 0 : 1, brake: held.brake ? 1 : 0, drift: held.drift, reset: held.reset }),
+    read: () => ({ steer, gas: held.brake ? 0 : 1, brake: held.brake ? 1 : 0, drift: held.drift, reset: held.reset, nitro: held.nitro }),
     stop: () => stop.abort(),
   };
 }

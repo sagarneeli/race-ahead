@@ -19,6 +19,9 @@ pub struct Input {
 impl Input {
     pub const DRIFT: u8 = 1;
     pub const RESET: u8 = 2;
+    pub const NITRO: u8 = 4;
+    /// Every flag there is. A lap with any other is refused.
+    pub const FLAGS: u8 = 7;
 }
 
 /// Five minutes.
@@ -99,7 +102,7 @@ impl Lap {
                 }
             }
             let [steer, gas, brake, flags] = held;
-            if flags > 3 {
+            if flags > Input::FLAGS {
                 return Err(Refused::Malformed);
             }
             let input = Input { steer: steer as i8, gas, brake, flags };

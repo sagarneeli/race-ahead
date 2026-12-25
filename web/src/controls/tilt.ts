@@ -66,7 +66,7 @@ export async function tilt(sensitivity: () => number): Promise<Tilt | null> {
     read() {
       if (!force) return null;
       neutral ??= force;
-      return { steer: tiltToSteer(force, neutral, landscapeNow(), sensitivity()), gas: 0, brake: 0, drift: false, reset: false };
+      return { steer: tiltToSteer(force, neutral, landscapeNow(), sensitivity()), gas: 0, brake: 0, drift: false, reset: false, nitro: false };
     },
     stop: () => removeEventListener("devicemotion", listen),
   };

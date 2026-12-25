@@ -6,6 +6,7 @@ const KEYS: Record<string, string> = {
   ArrowUp: "gas", KeyW: "gas",
   ArrowDown: "brake", KeyS: "brake",
   Space: "drift", KeyR: "reset",
+  ShiftLeft: "nitro", ShiftRight: "nitro", KeyN: "nitro",
 };
 
 export function keys(): Source {
@@ -30,7 +31,7 @@ export function keys(): Source {
       steer += Math.max(-rate, Math.min(rate, want - steer));
       if (!down.size && !steer) return null;
       const on = (k: string) => (down.has(k) ? 1 : 0);
-      return { steer, gas: on("gas"), brake: on("brake"), drift: down.has("drift"), reset: down.has("reset") };
+      return { steer, gas: on("gas"), brake: on("brake"), drift: down.has("drift"), reset: down.has("reset"), nitro: down.has("nitro") };
     },
     stop() {
       removeEventListener("keydown", press);

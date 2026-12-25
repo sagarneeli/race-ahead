@@ -1,5 +1,5 @@
 /** Fastest speed that the dial shows, in km/h. */
-export const DIAL = 240;
+export const DIAL = 270;
 const GEARS = [0, 48, 86, 126, 166, 205];
 
 /** A gear and how hard the engine turns in it, 0 to 1, for a speed in km/h. */

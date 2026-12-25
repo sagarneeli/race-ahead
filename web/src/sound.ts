@@ -7,6 +7,7 @@ export type Moment = {
   gas: number;
   brake: number;
   offRoad: boolean;
+  boost: boolean;
 };
 
 /** How much the tires complain, 0 to 1. */
@@ -42,6 +43,7 @@ export class Sound {
   private wind = this.hiss("bandpass", 500, 0.6);
   private spray = this.hiss("highpass", 2600, 0.5);
   private rain = this.hiss("bandpass", 5200, 0.4);
+  private jet = this.hiss("bandpass", 700, 0.9);
   private lastHit = -1;
   private away = () => void (document.hidden ? this.ctx.suspend() : this.ctx.resume());
 
@@ -100,7 +102,7 @@ export class Sound {
   }
 
   /** Once for each picture. */
-  update({ me, rivals, gas, brake, offRoad }: Moment) {
+  update({ me, rivals, gas, brake, offRoad, boost }: Moment) {
     const now = this.ctx.currentTime;
     const to = (p: AudioParam, v: number, slow = 0.05) => p.setTargetAtTime(v, now, slow);
     const drive = (e: ReturnType<Sound["engine"]>, speed: number, push: number, loud: number, pan: number) => {
@@ -113,6 +115,10 @@ export class Sound {
     drive(this.engines[0], me.speed, gas, 0.3, 0);
     const near = heard(me, rivals);
     this.engines.slice(1).forEach((e, i) => drive(e, near[i]?.speed ?? 0, 0.6, (near[i]?.loud ?? 0) * 0.2, near[i]?.pan ?? 0));
+
+    // Nitro starts with a rush and climbs while it burns.
+    to(this.jet.gain.gain, boost ? 0.55 : 0, boost ? 0.04 : 0.15);
+    to(this.jet.filter.frequency, boost ? 2300 : 600, boost ? 0.7 : 0.1);
 
     const fast = Math.min(1, me.speed / 58);
     const slip = offRoad ? 0 : skid({ slide: me.slide, brake, speed: me.speed });
@@ -159,7 +165,7 @@ export class Sound {
 
   /** Lets the last notes ring, then stops for good. */
   end() {
-    for (const n of [...this.engines, this.tires, this.rumble, this.wind, this.spray, this.rain]) n.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
+    for (const n of [...this.engines, this.tires, this.rumble, this.wind, this.spray, this.rain, this.jet]) n.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
     document.removeEventListener("visibilitychange", this.away);
     setTimeout(() => void this.ctx.close(), 2500);
   }

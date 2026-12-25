@@ -1,5 +1,5 @@
 /** What the driver asks for. Steering goes from -1 (left) to 1 (right). */
-export type Controls = { steer: number; gas: number; brake: number; drift: boolean; reset: boolean };
+export type Controls = { steer: number; gas: number; brake: number; drift: boolean; reset: boolean; nitro: boolean };
 
 export interface Source {
   /** Called once for each step of the race. */
@@ -7,7 +7,7 @@ export interface Source {
   stop(): void;
 }
 
-export const NOTHING: Controls = { steer: 0, gas: 0, brake: 0, drift: false, reset: false };
+export const NOTHING: Controls = { steer: 0, gas: 0, brake: 0, drift: false, reset: false, nitro: false };
 
 /** The strongest of everything that is pressed. */
 export function combine(all: (Controls | null)[]): Controls {
@@ -19,6 +19,7 @@ export function combine(all: (Controls | null)[]): Controls {
       brake: Math.max(a.brake, b.brake),
       drift: a.drift || b.drift,
       reset: a.reset || b.reset,
+      nitro: a.nitro || b.nitro,
     };
   }, NOTHING);
 }

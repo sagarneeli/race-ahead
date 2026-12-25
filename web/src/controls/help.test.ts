@@ -37,6 +37,12 @@ describe("braking help", () => {
     expect(codes.some((c) => lap(c, false).hits > 0)).toBe(true);
   });
 
+  it("lets go of nitro before a corner, not on a straight", () => {
+    const boost = { ...NOTHING, gas: 1, nitro: true };
+    expect(brakingHelp(boost, 40, 60).nitro).toBe(true);
+    expect(brakingHelp(boost, 40, 42).nitro).toBe(false);
+  });
+
   it("leaves a slow car, a drift and the driver's own braking alone", () => {
     const flat = { ...NOTHING, gas: 1 };
     expect(brakingHelp(flat, 20, 40)).toEqual(flat);

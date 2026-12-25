@@ -64,7 +64,7 @@ async function open() {
     const at = Math.floor(run.now[CAR.at] / 2);
     const road = points[((at % points.length) + points.length) % points.length];
     const rivals = Array.from({ length: run.cars - 1 }, (_, i) => place(i + 1));
-    sound?.update({ me: place(0), rivals, gas: pressed.gas, brake: pressed.brake, offRoad: Math.abs(run.now[CAR.side]) > road.width / 2 + 0.5 });
+    sound?.update({ me: place(0), rivals, gas: pressed.gas, brake: pressed.brake, boost: run.now[CAR.boost] > 0, offRoad: Math.abs(run.now[CAR.side]) > road.width / 2 + 0.5 });
   };
 
   let hud: Hud | undefined;
@@ -119,7 +119,7 @@ async function open() {
     const way = document.querySelector<HTMLInputElement>("[name=way]:checked")!.value;
     sources = [keys()];
     if (byTouch) {
-      sources.push(touch(get("steer"), { brake: get("brake"), drift: get("drift"), reset: get("reset") }));
+      sources.push(touch(get("steer"), { brake: get("brake"), drift: get("drift"), reset: get("reset"), nitro: get("nitro") }));
       // Ask for tilt first: iPhones only allow it straight after a tap.
       const t = way === "tilt" ? await tilt(() => 1) : null;
       if (t) sources.push(t);

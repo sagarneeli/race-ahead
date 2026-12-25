@@ -36,7 +36,7 @@ impl Game {
 
     /// One sixtieth of a second.
     pub fn step(&mut self, steer: i8, gas: u8, brake: u8, flags: u8) {
-        let input = Input { steer, gas, brake, flags: flags & 3 };
+        let input = Input { steer, gas, brake, flags: flags & Input::FLAGS };
         if let Some(lap) = &mut self.lap {
             if self.world.phase() != Phase::Finished && lap.inputs.len() <= MAX_TICKS {
                 lap.inputs.push(input);
@@ -45,15 +45,17 @@ impl Game {
         self.world.step(input);
     }
 
-    /// Ten numbers a car: x, height, z, heading, slope, bank, speed, slide,
-    /// side, metres driven.
+    /// Twelve numbers a car: x, height, z, heading, slope, bank, speed, slide,
+    /// side, metres driven, nitro left, and 1 while it burns.
     pub fn view(&self) -> Vec<f32> {
         let points = &self.world.track().points;
         let numbers = |c: &Car| {
             let i = points.partition_point(|p| p.at <= c.at.rem_euclid(self.world.track().length));
             let p = &points[i.max(1) - 1];
             let [x, y, z] = c.pos;
-            [x, y, z, c.heading, p.slope, p.bank, c.speed, c.slide, c.side, c.at]
+            let burning = c.boosting as u8 as f64;
+            let (slope, bank) = (p.slope, p.bank);
+            [x, y, z, c.heading, slope, bank, c.speed, c.slide, c.side, c.at, c.nitro, burning]
         };
         self.world.cars().iter().flat_map(numbers).map(|v| v as f32).collect()
     }
