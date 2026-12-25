@@ -238,7 +238,7 @@ pub fn read_description(text: &str) -> Reading   // also exposed to the browser
   - `reduced motion removes shake, blur and horizon tilt`.
   - `controls and numbers pass axe over the brightest and darkest scenes`.
 - [ ] **Step 2:** Run `npx playwright test race`. Expected: FAIL.
-- [ ] **Step 3:** Load `impeccable` and build the travel-poster look and the rally timing, supported by the installed Three.js skills and `motion-design`. All three sceneries, four weathers and three times of day.
+- [ ] **Step 3:** Load `impeccable` and build the realistic look and modern racing controls, supported by the installed Three.js skills and `motion-design`. All three sceneries, four weathers and three times of day.
 - [ ] **Step 4:** Run the tests and repeat the frame measurement on the M1. Expected: PASS within the frame budget.
 - [ ] **Step 5: OWNER.** Send screenshots of both themes at three sizes, and a new test app for the phone. Continue only after approval.
 - [ ] **Step 6:** Commit `feat: the race screen`.

@@ -113,7 +113,7 @@ The apps lock the screen to landscape, and so does Android Chrome in full screen
 
 ## Interface
 
-**Direction [call]:** a travel poster in motion. Bold, flat-shaded hills, sea and sky, with few colors in each scene and long shadows. Controls and timing borrow from rally time cards and pace notes: large numerals, corner arrows and stamped sector times. Light theme races by day. Dark theme races by night with headlights, unless the track sets its own time.
+**Direction (changed by the owner on 2026-12-24):** modern and realistic. Physically based materials, a photographed sky that also lights the scene, wet roads that reflect, real ground and rock textures, detailed cars with glossy paint, and soft shadows. Controls and timing look like a current racing game: dark, clear panels, large steady numerals and little else over the road. Light theme races by day. Dark theme races by night with headlights, unless the track sets its own time. The first download stays under 3 MB, and richer detail is lowered on slower phones.
 
 ```text
 Racing: only what the driver needs
