@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CAR, PER_CAR } from "../engine/game";
 import type { Assets } from "./assets";
 import { drawn } from "./assets";
+import { kit, PAINTWORK, stickers, wing } from "./bodywork";
 import type { Mood } from "./mood";
 
 const angle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -18,8 +19,8 @@ const NEAR = 11;
 function reflect(s: THREE.WebGLProgramParametersWithUniforms, assets: Assets, mood: Mood, coat: boolean) {
   const { r, g, b } = assets.sky.horizon.clone().multiplyScalar(mood.skyLight);
   s.uniforms.noiseMap = { value: assets.noise };
-  s.uniforms.woods = { value: new THREE.Color(r * 0.1, g * 0.13, b * 0.07) };
-  s.uniforms.tar = { value: new THREE.Color(r * 0.13, g * 0.13, b * 0.14) };
+  s.uniforms.woods = { value: new THREE.Color(r * 0.17, g * 0.2, b * 0.13) };
+  s.uniforms.tar = { value: new THREE.Color(r * 0.22, g * 0.22, b * 0.22) };
   s.vertexShader = "varying vec3 vWorld;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
     vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
   s.fragmentShader = `varying vec3 vWorld; uniform sampler2D noiseMap; uniform vec3 woods, tar;
@@ -38,18 +39,21 @@ function reflect(s: THREE.WebGLProgramParametersWithUniforms, assets: Assets, mo
 /** Every vertex says how it looks: metal, rough, painted, and which light it
  *  belongs to. One material can then draw the whole car. */
 function shell(assets: Assets, mood: Mood) {
+  const ink = stickers();
   const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.04 });
   m.onBeforeCompile = (s) => {
     s.uniforms.lamps = { value: mood.lamps };
-    s.vertexShader = "attribute vec4 tint; attribute vec4 look; attribute vec4 paint; varying vec3 vTint; varying vec4 vLook; varying vec4 vPaint;\n" +
-      s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vTint = tint.rgb * tint.rgb; vLook = look; vPaint = paint;");
-    s.fragmentShader = "uniform float lamps; varying vec3 vTint; varying vec4 vLook; varying vec4 vPaint;\n" + s.fragmentShader
-      .replace("#include <map_fragment>", "diffuseColor.rgb = vTint * mix(vec3(1.0), vPaint.rgb, vLook.b);")
+    s.uniforms.stickers = { value: ink };
+    s.vertexShader = "attribute vec4 tint; attribute vec4 look; attribute vec4 paint; attribute vec2 badge; varying vec3 vSpot; varying vec3 vFace; varying vec2 vBadge; varying vec3 vTint; varying vec4 vLook; varying vec4 vPaint;\n" +
+      s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vTint = tint.rgb * tint.rgb; vLook = look; vPaint = paint; vSpot = position; vFace = normal; vBadge = badge;");
+    s.fragmentShader = "uniform float lamps; varying vec3 vTint; varying vec4 vLook; varying vec4 vPaint;\n" + PAINTWORK.head + s.fragmentShader
+      .replace("#include <map_fragment>", PAINTWORK.color)
+      .replace("#include <normal_fragment_maps>", PAINTWORK.flakes)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vLook.g;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vLook.r;")
       .replace("#include <emissivemap_fragment>", `
         float head = step(0.25, vLook.a) * step(vLook.a, 0.4); float tail = step(0.6, vLook.a) * step(vLook.a, 0.72);
-        totalEmissiveRadiance = vec3(1.0, 0.95, 0.85) * head * (0.5 + 5.0 * lamps) + vec3(1.0, 0.012, 0.006) * tail * (0.2 + 0.9 * lamps + 2.4 * vPaint.a);`)
+        totalEmissiveRadiance = vec3(1.0, 0.95, 0.85) * head * (0.5 + 5.0 * lamps) + vec3(1.0, 0.012, 0.006) * (tail + bar) * (0.35 + 0.9 * lamps + 2.4 * vPaint.a);`)
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= vLook.b;");
     reflect(s, assets, mood, true);
   };
@@ -61,7 +65,9 @@ export type Placed = ReturnType<typeof Cars.at> & { brake: number };
 export class Cars {
   readonly group = new THREE.Group();
   readonly placed: Placed[] = [];
-  private body: Record<"near" | "far", { body: THREE.InstancedMesh; glass: THREE.InstancedMesh; wheel: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute }>;
+  private body: Record<"near" | "far", { body: THREE.InstancedMesh; glass: THREE.InstancedMesh; wheel: THREE.InstancedMesh; paint: THREE.InstancedBufferAttribute; badge: THREE.InstancedBufferAttribute }>;
+  private kit: THREE.InstancedMesh;
+  private wing: THREE.InstancedMesh;
   readonly shade: THREE.InstancedMesh;
   private caster: THREE.InstancedMesh;
   private colors: THREE.Color[];
@@ -75,12 +81,13 @@ export class Cars {
     const n = colors.length;
     [this.spin, this.steer, this.speeds, this.brakes] = Array.from({ length: 4 }, () => Array<number>(n).fill(0));
     const material = shell(assets, mood);
-    const glass = new THREE.MeshStandardMaterial({ color: "#06080a", metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.82 });
+    const glass = new THREE.MeshStandardMaterial({ color: "#06080a", metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.76 });
     glass.onBeforeCompile = (s) => reflect(s, assets, mood, false);
     const make = (level: "near" | "far") => {
       const paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+      const badge = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
       const wheelPaint = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 4);
-      const body = new THREE.InstancedMesh(assets.car["body-" + level].clone().setAttribute("paint", paint), material, n);
+      const body = new THREE.InstancedMesh(assets.car["body-" + level].clone().setAttribute("paint", paint).setAttribute("badge", badge), material, n);
       const windows = new THREE.InstancedMesh(assets.car["glass-" + level], glass, n);
       const wheel = new THREE.InstancedMesh(assets.car["wheel-" + level].clone().setAttribute("paint", wheelPaint), material, n * 4);
       body.receiveShadow = level === "near";
@@ -89,9 +96,16 @@ export class Cars {
         mesh.frustumCulled = false;
         this.group.add(mesh);
       }
-      return { body, glass: windows, wheel, paint };
+      return { body, glass: windows, wheel, paint, badge };
     };
     this.body = { near: make("near"), far: make("far") };
+    // Racing parts. They follow the near bodies first, then the far ones.
+    const paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    this.kit = new THREE.InstancedMesh(kit().setAttribute("paint", paint), material, n);
+    this.wing = new THREE.InstancedMesh(wing().setAttribute("paint", paint), material, n);
+    this.wing.castShadow = true;
+    this.kit.frustumCulled = this.wing.frustumCulled = false;
+    this.group.add(this.kit, this.wing);
     // A soft shadow right under the car, even without sun.
     const soft = drawn(64, 128, (g) => {
       g.filter = "blur(5px)";
@@ -120,6 +134,7 @@ export class Cars {
 
   draw(before: Float32Array, now: Float32Array, t: number, passed: number, eye: THREE.Vector3) {
     const used = { near: 0, far: 0 };
+    let fitted = 0;
     for (let i = 0; i < this.colors.length; i++) {
       const c = Cars.at(before, now, i, t);
       const o = i * PER_CAR;
@@ -145,6 +160,11 @@ export class Cars {
       set.body.setMatrixAt(k, this.spot);
       set.glass.setMatrixAt(k, this.spot);
       set.paint.setXYZW(k, this.colors[i].r, this.colors[i].g, this.colors[i].b, this.brakes[i]);
+      set.badge.setXY(k, i, i % 4);
+      const bits = this.kit.geometry.attributes.paint as THREE.InstancedBufferAttribute;
+      bits.setXYZW(fitted, this.colors[i].r, this.colors[i].g, this.colors[i].b, this.brakes[i]);
+      this.wing.setMatrixAt(fitted, this.spot);
+      this.kit.setMatrixAt(fitted++, this.spot);
       HUBS.forEach((h, w) => {
         // Wheels on the right are the left one, turned round.
         const right = w % 2;
@@ -158,8 +178,11 @@ export class Cars {
       set.body.count = set.glass.count = used[level];
       set.wheel.count = used[level] * 4;
       for (const mesh of [set.body, set.glass, set.wheel]) mesh.instanceMatrix.needsUpdate = true;
-      set.paint.needsUpdate = true;
+      set.paint.needsUpdate = set.badge.needsUpdate = true;
     }
+    this.kit.count = this.wing.count = fitted;
+    this.kit.instanceMatrix.needsUpdate = this.wing.instanceMatrix.needsUpdate = true;
+    this.kit.geometry.attributes.paint.needsUpdate = true;
     this.shade.instanceMatrix.needsUpdate = this.caster.instanceMatrix.needsUpdate = true;
   }
 }
