@@ -23,6 +23,9 @@ export default defineConfig({
     colorScheme: process.env.THEME === "dark" ? "dark" : "light",
     launchOptions: { args: [...gpu, "--ignore-gpu-blocklist"] },
   },
-  webServer: process.env.BASE_URL ? undefined : { command: "npm run dev -- --port 5190 --strictPort", port: 5190, reuseExistingServer: true },
+  webServer: [
+    { command: "node e2e/server.mjs", url: "http://localhost:5191/healthz", timeout: 300_000, reuseExistingServer: !process.env.CI, gracefulShutdown: { signal: "SIGTERM", timeout: 8000 } },
+    ...(process.env.BASE_URL ? [] : [{ command: "npm run dev -- --port 5190 --strictPort", port: 5190, reuseExistingServer: !process.env.CI, env: { VITE_API_URL: "http://localhost:5191" } }]),
+  ],
   projects: Object.entries(sizes).map(([name, viewport]) => ({ name, use: { viewport, hasTouch: name !== "desktop", isMobile: name === "phone" } })),
 });

@@ -25,13 +25,13 @@ const listen = () => page.evaluate(async () => {
 });
 const open = async (query) => {
   await page.goto("http://localhost:5183/?" + query);
-  await page.getByRole("button", { name: "Start race" }).waitFor({ timeout: 40000 });
+  await page.getByRole("button", { name: "Race now" }).waitFor({ timeout: 40000 });
 };
 const now = (k) => page.evaluate((k) => globalThis.raceAhead.run.now[k], k);
 
 await open("track=1");
 check("silent before a tap", (await page.evaluate(() => globalThis.raceAhead.sound())) === undefined);
-await page.getByRole("button", { name: "Start race" }).click();
+await page.getByRole("button", { name: "Race now" }).click();
 await page.waitForTimeout(3600);
 const idle = await listen();
 await page.keyboard.down("ArrowUp");
@@ -58,14 +58,15 @@ check("line starts on", await line.isChecked());
 await line.click({ force: true });
 check("a tap turns the line off", !(await page.evaluate(() => globalThis.raceAhead.scene.lineOn)));
 await open("track=1");
-const menu = page.locator("#menu .switches");
+await page.getByRole("button", { name: "Controls" }).click();
+const menu = page.locator(".menu dialog .switches");
 check("the choice is kept", !(await menu.getByRole("checkbox", { name: "Driving line" }).isChecked()) && (await menu.getByRole("checkbox", { name: "Sound" }).isChecked()));
 await page.screenshot({ path: out + "/menu.png" });
 await menu.getByRole("checkbox", { name: "Driving line" }).click({ force: true });
 
 for (const track of [0, 1, 2]) {
   await open("track=" + track);
-  await page.getByRole("button", { name: "Start race" }).click();
+  await page.getByRole("button", { name: "Race now" }).click();
   const { autopilot } = await import("./autopilot.ts");
   await autopilot(page);
   await page.waitForTimeout(7000);

@@ -4,8 +4,8 @@ import type { Page } from "@playwright/test";
 export async function autopilot(page: Page) {
   await page.evaluate(async () => {
     const { trackPoints } = await import(/* @vite-ignore */ "/src/engine/game.ts" as string);
-    const { run } = (globalThis as any).raceAhead;
-    const flat: Float32Array = trackPoints(run.setup.code);
+    const game = (globalThis as any).raceAhead;
+    const flat: Float32Array = trackPoints(game.run.setup.code);
     const n = flat.length / 8;
     const held = new Set<string>();
     const key = (code: string, on: boolean) => {
@@ -14,7 +14,7 @@ export async function autopilot(page: Page) {
       dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { code }));
     };
     setInterval(() => {
-      const [x, , z, heading, , , speed, , , at] = run.now;
+      const [x, , z, heading, , , speed, , , at] = game.run.now;
       const here = ((Math.floor(at / 2) % n) + n) % n;
       const ahead = (m: number) => ((here + Math.round(m / 2)) % n) * 8;
       const t = ahead(6 + speed * 0.45);

@@ -2,13 +2,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { autopilot } from "./autopilot";
 
-const ready = (page: Page) => page.getByRole("button", { name: "Start race" });
+const ready = (page: Page) => page.getByRole("button", { name: "Race now" });
 async function race(page: Page, query = "track=0&laps=1&quality=2") {
   await page.goto("/?" + query);
   await ready(page).click({ timeout: 40_000 });
   await expect(page.locator("#hud")).toBeVisible();
 }
-/** Past the engine's own three seconds, with the clock running. */
+/** Past the engine's own countdown, with the clock running. */
 const underWay = (page: Page) => expect.poll(() => clock(page), { timeout: 10_000 }).toBeGreaterThan(500);
 const clock = (page: Page) => page.evaluate(() => (globalThis as any).raceAhead.run.clock as number);
 const paused = (page: Page) => page.getByRole("dialog", { name: "Paused" });
@@ -28,7 +28,8 @@ test("a race can be finished with the keyboard", async ({ page }) => {
   await autopilot(page);
   await expect(page.getByRole("heading", { name: /^You (won|finished)/ })).toBeVisible({ timeout: 150_000 });
   await page.getByRole("button", { name: "Race again" }).click();
-  await expect(ready(page)).toBeEnabled({ timeout: 40_000 });
+  await underWay(page);
+  expect(await clock(page)).toBeLessThan(5000);
 });
 
 test("leaving the page pauses, and coming back counts down from the same moment", async ({ page }) => {
@@ -67,7 +68,11 @@ test("the race can be paused and started again by hand", async ({ page }) => {
   await page.waitForTimeout(3500);
   await expect(paused(page)).toBeVisible();
   await page.getByRole("button", { name: "Start again" }).click();
-  await expect(ready(page)).toBeEnabled({ timeout: 40_000 });
+  await expect(paused(page)).toBeHidden();
+  await underWay(page);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(ready(page)).toBeEnabled();
 });
 
 test("a lost 3D view returns or offers a restart", async ({ page }) => {

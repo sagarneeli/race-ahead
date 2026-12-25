@@ -5,8 +5,8 @@ const browser = await chromium.launch({ args: ["--use-angle=metal", "--enable-gp
 const page = await browser.newPage({ viewport: { width: 760, height: 460 } });
 page.on("console", (m) => ["error"].includes(m.type()) && console.log(m.text().slice(0, 900)));
 await page.goto("http://localhost:5183/?" + (process.argv[3] ?? ""));
-await page.getByRole("button", { name: "Start race" }).waitFor({ timeout: 40000 });
-await page.addStyleTag({ content: "#menu { visibility: hidden }" });
+await page.getByRole("button", { name: "Race now" }).waitFor({ timeout: 40000 });
+await page.addStyleTag({ content: ".menu { visibility: hidden }" });
 console.log(await page.evaluate(() => {
   const { scene } = globalThis.raceAhead; const out = {};
   scene.cars.group.children.forEach((m, k) => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; out[k] = [b.min, b.max].map((v) => v.toArray().map((x) => +x.toFixed(2)).join()).join(" to ") + " n=" + m.count; });

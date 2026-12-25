@@ -47,7 +47,7 @@ pub struct Event {
     pub car: usize,
 }
 
-const COUNTDOWN: u32 = 3 * 120;
+const COUNTDOWN: u32 = 2 * 120;
 const RUN_UP: f64 = 40.0;
 const ROLLING: f64 = 25.0;
 /// A car is two circles, one towards each end. Two cars touch when any of

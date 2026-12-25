@@ -73,10 +73,16 @@ Sheets have one soft shadow and a hairline edge. Instruments have neither.
 - **Round switch:** 46 px, over the road. Off is struck through as well as dimmed.
 - **Pads:** Brake is the largest, then Drift, Nitro and Back to the road. The ring round Nitro is what is left in the tank.
 - **Sheet:** pause, result and short messages. One main button, then others.
+- **Menu:** a panel beside the moving car; on tall screens it is a sheet under it. Race now is the one orange button on it.
+- **Choice cards:** tracks and cars. The chosen one swaps ink and paper, so color is not the only sign.
+- **Text buttons:** underlined words for places to go next, 44 px high.
+- **Leaderboard rows:** rank, name, car, time, and a ghost button. The player's own row has a filled background and says "You".
+- **Ghost:** a pale blue car that can be seen through, without a shadow. The same blue marks it on the map.
 - **Count:** three seconds before a paused race goes on.
 
 ## Do's and Don'ts
 
+- Do say what happened and what to do next in server messages; never show a reason code.
 - Do keep the middle of the screen free while racing.
 - Do put less-used controls in the pause sheet on touch screens.
 - Don't put text straight on the scene; give it a plate.

@@ -11,10 +11,10 @@ for (const track of [0, 1, 2]) {
   page.on("console", (m) => { const t = m.text().slice(0, 700); if (["error", "warning"].includes(m.type()) && !seen.has(t)) { seen.add(t); failed++; if (seen.size < 4) console.log(m.type(), t); } });
   page.on("pageerror", (e) => { failed++; console.log("error:", e.message); });
   await page.goto("http://localhost:5183/?track=" + track);
-  await page.getByRole("button", { name: "Start race" }).waitFor({ timeout: 40000 });
+  await page.getByRole("button", { name: "Race now" }).waitFor({ timeout: 40000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${out}/n${track}-start.png` });
-  await page.getByRole("button", { name: "Start race" }).click();
+  await page.getByRole("button", { name: "Race now" }).click();
   await autopilot(page);
   await page.waitForTimeout(5200);
   const state = () => page.evaluate(() => { const n = globalThis.raceAhead.run.now; return { speed: n[6], tank: n[10], burning: n[11] }; });

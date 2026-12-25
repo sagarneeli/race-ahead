@@ -188,7 +188,10 @@ export class Glow {
       this.streak.setMatrixAt(n, this.m);
       this.streak.setColorAt(n++, front ? this.color.setRGB(wet, wet * 0.93, wet * 0.8) : this.color.setRGB(wet, wet * 0.05, wet * 0.03));
     }
-    for (const mesh of [this.halo, this.streak]) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+    for (const mesh of [this.halo, this.streak]) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+    }
     this.streak.visible = this.mood.wet > 0;
   }
 }

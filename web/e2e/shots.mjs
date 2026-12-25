@@ -3,7 +3,7 @@ import { chromium } from "@playwright/test";
 import { autopilot } from "./autopilot.ts";
 const [out, what = "screens"] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ["--use-angle=metal", "--enable-gpu"] });
-const start = (page) => page.getByRole("button", { name: "Start race" });
+const start = (page) => page.getByRole("button", { name: "Race now" });
 async function open(query, options) {
   const page = await (await browser.newContext(options)).newPage();
   page.on("pageerror", (e) => console.log("error:", e.message));

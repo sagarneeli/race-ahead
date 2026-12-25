@@ -12,7 +12,16 @@ import { Grass, horizon, land, rocks, Trees } from "./scenery";
 import { asphaltMaterial, groundMaterial, skyDome, waterMaterial } from "./surface";
 import { falling, Glow, Spray } from "./weather";
 
-export const CAR_COLORS = ["#c01204", "#d08c00", "#063f7c", "#b9bdc2", "#07482e", "#2c1458"];
+const COLORS = ["#c01204", "#d08c00", "#063f7c", "#b9bdc2", "#07482e", "#2c1458"];
+/** Trees and rocks stand in the same places in every race on a track. */
+const SEED = 7;
+
+/** Each kind of car has its own color. The rival that had it takes red. */
+export function carColors(kind: number) {
+  const all = [...COLORS];
+  [all[0], all[kind]] = [all[kind], all[0]];
+  return all;
+}
 
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
@@ -20,11 +29,13 @@ export class Scene {
   showing = true;
   /** Whether the driver wants the driving line. */
   lineOn = true;
-  private line: DrivingLine;
+  private line!: DrivingLine;
   private points: RoadPoint[];
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(58, 1, 0.25, 2600);
   private cars: Cars;
+  private ghost: Cars;
+  private guided = -1;
   private drops: ReturnType<typeof falling> | undefined;
   private trees: Trees;
   private grass: Grass;
@@ -69,7 +80,7 @@ export class Scene {
     this.wet = mood.wet === 1;
 
     const { place } = readCode(race.setup.code);
-    const seed = race.setup.seed;
+    const seed = SEED;
     const far = assets.sky.horizon.clone().multiplyScalar(mood.skyLight);
     this.scene.environment = assets.sky.map;
     this.scene.add((this.dome = skyDome(assets, mood)));
@@ -81,16 +92,16 @@ export class Scene {
     this.scene.add(this.sun, this.sun.target, this.beam, this.beam.target);
 
     const points = (this.points = readPoints(trackPoints(race.setup.code)));
-    this.line = new DrivingLine(points, race.guide());
     const soil = groundMaterial(assets, mood, place);
     const asphalt = asphaltMaterial(assets, mood, place, this.mirror.uniforms);
     const ground = land(points, place, soil, seed);
     this.trees = new Trees(assets, ground, place, mood, seed);
     this.grass = new Grass(assets, points, ground, place, mood, seed);
-    this.cars = new Cars(assets, CAR_COLORS.slice(0, race.cars), mood);
+    this.cars = new Cars(assets, COLORS, mood);
+    this.ghost = new Cars(assets, ["#8fd0ff"], mood, true);
     this.spray = new Spray(mood, far.clone().multiplyScalar(0.8));
-    this.glow = new Glow(mood, race.cars);
-    this.flames = new Flames(race.cars);
+    this.glow = new Glow(mood, COLORS.length);
+    this.flames = new Flames(COLORS.length);
     this.ticks.push(asphalt.tick);
     if (mood.wet === 1 || mood.snow) this.drops = falling(mood.snow ? "snow" : "rain", Math.min(1, 0.25 + mood.skyLight));
     const ridge = far.clone().multiplyScalar(0.55).lerp(new THREE.Color("#20342c").multiplyScalar(mood.skyLight), 0.35);
@@ -98,8 +109,8 @@ export class Scene {
       road(points, ground.height, { asphalt: asphalt.material, ground: soil }), ground.mesh, horizon(place, ground.bounds, ridge, seed),
       rocks(ground, rockMaterial(assets), place, seed), this.trees.group, this.grass.group, this.cars.group, this.spray.mesh, this.glow.group,
     );
-    this.scene.add(this.line.mesh, this.flames.mesh);
-    this.unseen.push(ground.mesh, this.grass.group, this.spray.mesh, this.line.mesh, this.cars.shade, this.glow.streaks);
+    this.scene.add(this.flames.mesh, this.ghost.group);
+    this.unseen.push(this.ghost.group, ground.mesh, this.grass.group, this.spray.mesh, this.cars.shade, this.glow.streaks);
     if (this.drops) this.unseen.push(this.drops.mesh);
     if (this.drops) this.scene.add(this.drops.mesh);
     if (place === "coast") {
@@ -111,7 +122,30 @@ export class Scene {
     this.sun.shadow.camera = new THREE.OrthographicCamera(-48, 48, 48, -48, 1, 320);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.06;
+    this.use(race);
     this.resize();
+  }
+
+  /** Puts the cars of another race on the same track. */
+  use(race: Race) {
+    this.race = race;
+    this.heading = undefined;
+    this.boost = 0;
+    const { car } = race.setup;
+    this.cars.use(carColors(car).slice(0, race.cars));
+    this.ghost.group.visible = !!race.ghost;
+    if (this.guided === car) return;
+    // Safe speeds differ from car to car.
+    this.guided = car;
+    if (this.line) {
+      this.unseen.splice(this.unseen.indexOf(this.line.mesh), 1);
+      this.line.mesh.removeFromParent();
+      this.line.mesh.geometry.dispose();
+      (this.line.mesh.material as THREE.Material).dispose();
+    }
+    this.line = new DrivingLine(this.points, race.guide());
+    this.unseen.push(this.line.mesh);
+    this.scene.add(this.line.mesh);
   }
 
   setQuality(level: number) {
@@ -148,6 +182,7 @@ export class Scene {
     this.lastTime = time;
     this.cars.draw(before, now, between, passed, this.camera.position);
     const me = this.cars.placed[0];
+    if (this.race.ghost) this.ghost.draw(this.race.ghost.before, this.race.ghost.now, between, passed, this.camera.position);
 
     // The camera swings after the car, so that slides and turns can be seen.
     this.heading ??= me.heading;
@@ -166,10 +201,11 @@ export class Scene {
     let fov = 50 + fast * 13 + rush * 9;
     if (this.showing) {
       this.swing += passed * 0.09;
-      const a = me.heading + 0.62 + Math.sin(this.swing) * 0.3;
+      const a = this.heading + 0.62 + Math.sin(this.swing) * 0.3;
       const wide = this.camera.aspect > 1;
       const out = wide ? 6.4 : 8.2;
       this.camera.position.set(me.x + Math.cos(a) * out, me.y + 1.25, me.z + Math.sin(a) * out);
+      this.keepInside(now[CAR.at]);
       this.look.set(me.x, me.y + (wide ? 0.6 : -1.5), me.z);
       // The car stands in the middle of what the menu leaves free, or above it on a tall screen.
       const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
@@ -243,6 +279,7 @@ export class Scene {
 
   /** Prepares every shader now, so that the first corner does not stutter. */
   async ready() {
+    this.ghost.group.visible = true;
     // Shaders differ with and without the film, and quality may drop mid-race.
     for (const target of [this.film.target, null]) {
       this.renderer.setRenderTarget(target);
@@ -250,6 +287,7 @@ export class Scene {
       this.renderer.setRenderTarget(null);
       await done;
     }
+    this.ghost.group.visible = !!this.race.ghost;
   }
 
   end() {

@@ -76,11 +76,13 @@ export class Cars {
   private speeds: number[];
   private brakes: number[];
 
-  constructor(assets: Assets, colors: string[], mood: Mood) {
+  /** A ghost is a car that light passes through and that throws no shadow. */
+  constructor(assets: Assets, colors: string[], mood: Mood, private ghost = false) {
     this.colors = colors.map((c) => new THREE.Color(c));
     const n = colors.length;
     [this.spin, this.steer, this.speeds, this.brakes] = Array.from({ length: 4 }, () => Array<number>(n).fill(0));
     const material = shell(assets, mood);
+    if (ghost) Object.assign(material, { transparent: true, opacity: 0.26 });
     const glass = new THREE.MeshStandardMaterial({ color: "#06080a", metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.76 });
     glass.onBeforeCompile = (s) => reflect(s, assets, mood, false);
     const make = (level: "near" | "far") => {
@@ -118,6 +120,14 @@ export class Cars {
     this.caster.castShadow = true;
     this.shade.frustumCulled = this.caster.frustumCulled = false;
     this.group.add(this.shade, this.caster);
+    if (ghost) this.shade.visible = this.caster.visible = this.wing.castShadow = false;
+  }
+
+  /** As many cars as there are colors, up to the first number. */
+  use(colors: string[]) {
+    this.colors = colors.map((c) => new THREE.Color(c));
+    for (const k of [this.spin, this.steer, this.speeds, this.brakes]) k.fill(0);
+    this.placed.length = this.shade.count = this.caster.count = colors.length;
   }
 
   /** Where a car is, `t` of the way between two steps. */
@@ -153,7 +163,7 @@ export class Cars {
       this.caster.setMatrixAt(i, this.spot);
       this.shade.setMatrixAt(i, this.part.makeRotationFromEuler(this.turn.set(c.bank, -c.heading, Math.atan(c.slope))).setPosition(c.x, c.y + 0.045, c.z));
       // A car this close to the eye would only hide the race.
-      if (i > 0 && Math.hypot(c.x - eye.x, c.z - eye.z) < 3.6) continue;
+      if ((i > 0 || this.ghost) && Math.hypot(c.x - eye.x, c.z - eye.z) < 3.6) continue;
 
       const far = i > 0 && (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2 > NEAR * NEAR ? "far" : "near";
       const [k, set] = [used[far]++, this.body[far]];

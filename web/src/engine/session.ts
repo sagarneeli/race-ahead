@@ -1,6 +1,7 @@
 import { combine, NOTHING, type Source } from "../controls";
 import { brakingHelp, safeSpeed } from "../controls/help";
 import { keys } from "../controls/keys";
+import type { Tilt } from "../controls/tilt";
 import { Frames } from "../frames";
 import { Scene } from "../scene";
 import { moodOf, type Time } from "../scene/mood";
@@ -13,7 +14,7 @@ import { Loop } from "./loop";
 
 export type State =
   | "loading"
-  /** Standing on the grid, with the camera circling the car. */
+  /** The car drives alone behind the menu. */
   | "ready"
   | "racing"
   | "paused"
@@ -28,6 +29,7 @@ export type State =
   | "no3d"
   | "failed";
 
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 const UPRIGHT_FOR = 1000;
 const phoneUpright = matchMedia("(pointer: coarse) and (orientation: portrait) and (max-width: 599px)");
 
@@ -37,10 +39,15 @@ function has3d() {
   return !!gl;
 }
 
-/** One race from the grid to the finish, with everything that can interrupt it. */
+/** What the player asks for: a race, or a lap alone or against a ghost. */
+export type Mode = Pick<Setup, "laps" | "rivals" | "ghost">;
+/** Before a race the car drives alone behind the menu, already moving. */
+const ON_SHOW: Mode = { laps: 0, rivals: 0 };
+
+/** One track, and the races on it, with everything that can interrupt them. */
 export class Session {
-  readonly run: Race;
-  readonly frames = new Frames();
+  run: Race;
+  frames = new Frames();
   scene: Scene | undefined;
   quality: Quality | undefined;
   sound: Sound | undefined;
@@ -51,17 +58,21 @@ export class Session {
   private guide: Float32Array;
   private points;
   private sources: Source[] = [];
+  private lean: Tilt | undefined;
   private pressed = NOTHING;
   private ticks = 0;
   private stop = new AbortController();
   private timer = 0;
   private upright = 0;
   private started = false;
+  /** The 3D view was lost while nobody needed it. */
+  private broken = false;
+  private loaded = Promise.withResolvers<void>();
 
-  constructor(setup: Setup, private look: { level: number; hour?: Time }, private changed: () => void, private drawn: () => void) {
-    this.run = new Race(setup);
+  constructor(readonly code: string, private car: number, private look: { level: number; hour?: Time }, private changed: () => void, private drawn: () => void) {
+    this.run = new Race({ code, car, seed: 7, ...ON_SHOW });
     this.guide = this.run.guide();
-    this.points = readPoints(trackPoints(setup.code));
+    this.points = readPoints(trackPoints(code));
     const on = { signal: this.stop.signal };
     document.addEventListener("visibilitychange", () => document.hidden && this.pause(), on);
     addEventListener("blur", () => this.pause(), on);
@@ -76,6 +87,7 @@ export class Session {
         e.preventDefault();
         this.pause();
       }
+      if (e.code === "KeyT" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.state === "racing" && this.run.trial) this.again();
     }, on);
     const free = options.watch(() => this.choose());
     this.stop.signal.addEventListener("abort", free);
@@ -90,8 +102,10 @@ export class Session {
   get debug() {
     const s = this;
     return {
-      run: s.run,
-      frames: s.frames,
+      get run() { return s.run; },
+      get state() { return s.state; },
+      get frames() { return s.frames; },
+      step: () => s.loop.on.step(),
       get scene() { return s.scene; },
       get quality() { return s.quality; },
       sound: () => s.sound,
@@ -114,7 +128,8 @@ export class Session {
     }
     if (this.over) return;
     requestAnimationFrame(this.beat);
-    if (this.state === "loading") this.go("ready");
+    this.go("ready");
+    this.loaded.resolve();
   }
 
   /** Makes a new 3D view of the race as it stands. */
@@ -134,14 +149,16 @@ export class Session {
     if (scene.renderer.getContext().isContextLost()) throw new Error("the new 3D view was lost too");
     scene.draw(1, performance.now());
     canvas.addEventListener("webglcontextlost", () => {
-      if (this.scene !== scene || this.over || this.state === "finished") return;
-      void this.rebuild();
+      if (this.scene !== scene || this.over) return;
+      if (this.state === "finished") this.broken = true;
+      else void this.rebuild();
     });
   }
 
   /** Phones drop the 3D view when memory is short. */
   async rebuild() {
     const waiting = this.state === "paused";
+    this.broken = false;
     this.hold();
     this.go("rebuilding");
     await new Promise((done) => setTimeout(done, 400));
@@ -165,18 +182,78 @@ export class Session {
     if (this.sound) this.sound.on = options.now.sound;
   }
 
-  /** Call from a tap, or browsers keep the sound off. */
-  start(sources: Source[]) {
+  private use(run: Race) {
+    const old = this.run;
+    this.run = run;
+    this.guide = run.guide();
+    this.scene?.use(run);
+    old.end();
+  }
+
+  /** Puts this car on show, before a race. */
+  show(car: number) {
+    if (car === this.car || this.started) return;
+    this.car = car;
+    this.use(new Race({ code: this.code, car, seed: 7, ...ON_SHOW }));
+  }
+
+  /** Starts as soon as the 3D view is there. Call from a tap, or browsers keep the sound off. */
+  async start(mode: Mode, sources: Source[]) {
+    this.sources.forEach((s) => s.stop());
+    this.sources = [keys(() => this.state === "racing" || this.state === "resuming"), ...sources];
+    await this.loaded.promise;
+    if (!this.over) this.begin(mode);
+  }
+
+  /** Steers by tilting as well, or no longer. */
+  tilt(lean: Tilt | undefined) {
+    this.lean?.stop();
+    this.lean = lean;
+  }
+
+  /** The same race from the beginning, at once. */
+  again(mode: Mode = this.run.setup) {
+    this.begin(mode);
+  }
+
+  private begin({ laps, rivals, ghost }: Mode) {
+    clearTimeout(this.timer);
+    this.sound?.end();
     try {
-      this.sound = new Sound(moodOf(this.run.setup.code).wet, options.now.sound);
+      this.sound = new Sound(moodOf(this.code).wet, options.now.sound);
     } catch (e) {
+      this.sound = undefined;
       console.warn("No sound here", e);
     }
-    this.sources = [keys(() => this.state === "racing" || this.state === "resuming"), ...sources];
+    // Small differences between the rivals are new each time.
+    this.use(new Race({ code: this.code, car: this.car, laps, rivals, ghost, seed: Math.floor(Math.random() * 1e6) }));
+    this.frames = new Frames();
+    this.ticks = 0;
+    this.pressed = NOTHING;
     this.started = true;
     if (this.scene) this.scene.showing = false;
+    // However the phone is held now is straight ahead.
+    this.lean?.level();
+    this.loop.resume();
     this.go("racing");
+    if (this.broken) void this.rebuild();
     this.turned();
+  }
+
+  /** Back to the car on show. */
+  leave() {
+    clearTimeout(this.timer);
+    clearTimeout(this.upright);
+    this.sources.forEach((s) => s.stop());
+    this.sources = [];
+    this.sound?.end();
+    this.sound = undefined;
+    this.started = false;
+    this.use(new Race({ code: this.code, car: this.car, seed: 7, ...ON_SHOW }));
+    if (this.scene) this.scene.showing = true;
+    if (this.broken) return void this.rebuild();
+    this.loop.resume();
+    this.go("ready");
   }
 
   /** Stops the clock and the sound where they are. */
@@ -208,6 +285,7 @@ export class Session {
         this.changed();
         this.timer = window.setTimeout(tick, 1000);
       } else {
+        this.lean?.level();
         this.loop.resume();
         this.go("racing");
       }
@@ -224,13 +302,14 @@ export class Session {
 
   private readonly loop = new Loop({
     step: () => {
+      if (this.state === "ready") return this.parade();
       if (this.state !== "racing") return;
       const { run, sound } = this;
       const speed = run.now[CAR.speed];
-      this.pressed = combine(this.sources.map((s) => s.read()));
+      this.pressed = combine([...this.sources, ...(this.lean ? [this.lean] : [])].map((s) => s.read()));
       if (options.now.help) this.pressed = brakingHelp(this.pressed, speed, safeSpeed(this.guide, run.now[CAR.at], speed));
       // Three short notes, then a high one to go.
-      if (this.ticks % 60 === 0 && this.ticks <= 180) sound?.beep(this.ticks < 180 ? 440 : 880, this.ticks < 180 ? 0.16 : 0.5);
+      if (!run.trial && this.ticks % 40 === 0 && this.ticks <= 120) sound?.beep(this.ticks < 120 ? 440 : 880, this.ticks < 120 ? 0.16 : 0.5);
       this.ticks++;
       run.step(this.pressed);
       for (const e of run.events()) {
@@ -243,7 +322,8 @@ export class Session {
     draw: (between, time) => {
       const begin = performance.now();
       const racing = this.state === "racing";
-      this.scene?.draw(racing ? between : 1, time);
+      if (this.state === "finished") return;
+      this.scene?.draw(racing || this.state === "ready" ? between : 1, time);
       if (!racing) return;
       this.drawn();
       this.listen();
@@ -258,10 +338,23 @@ export class Session {
   });
 
   private beat = (time: number) => {
-    if (this.over || this.state === "finished") return;
+    if (this.over) return;
     this.loop.frame(time);
     requestAnimationFrame(this.beat);
   };
+
+  /** Drives the car on show round the track, unless motion is unwelcome. */
+  private parade() {
+    if (stillness.matches) return;
+    if (this.run.phase === PHASE.finished) this.use(new Race(this.run.setup));
+    const { run, points, guide } = this;
+    const [at, speed] = [run.now[CAR.at], run.now[CAR.speed]];
+    const n = points.length;
+    const aim = points[(((Math.floor(at / 2) + Math.round(3 + speed * 0.22)) % n) + n) % n];
+    const off = Math.atan2(aim.z - run.now[CAR.z], aim.x - run.now[CAR.x]) - run.now[CAR.heading];
+    const safe = Math.min(38, safeSpeed(guide, at, speed));
+    run.step({ ...NOTHING, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 3)), gas: speed < safe ? 0.8 : 0, brake: speed > safe + 2 ? 0.8 : 0 });
+  }
 
   private listen() {
     const { run, points } = this;
@@ -283,7 +376,6 @@ export class Session {
 
   private finish() {
     clearTimeout(this.upright);
-    this.sources.forEach((s) => s.stop());
     this.sound?.end();
     this.sound = undefined;
     this.go("finished");
@@ -297,7 +389,9 @@ export class Session {
     clearTimeout(this.upright);
     this.loop.pause();
     this.sources.forEach((s) => s.stop());
+    this.lean?.stop();
     this.sound?.end();
     this.scene?.end();
+    this.run.end();
   }
 }

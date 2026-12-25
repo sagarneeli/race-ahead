@@ -6,12 +6,15 @@ const CHOICES = {
   line: { name: "Driving line", key: "KeyL" },
   help: { name: "Braking help", key: "KeyB" },
   sound: { name: "Sound", key: "KeyM" },
+  tilt: { name: "Steer by tilting", key: "" },
 };
 type Name = keyof typeof CHOICES;
 const NAMES = Object.keys(CHOICES) as Name[];
 export type Options = Record<Name, boolean>;
 
-let now: Options = { line: true, help: true, sound: true };
+export const byTouch = matchMedia("(pointer: coarse)").matches;
+const SHOWN = NAMES.filter((k) => k !== "tilt" || byTouch);
+let now: Options = { line: true, help: true, sound: true, tilt: false };
 try {
   const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}");
   for (const k of NAMES) if (typeof kept[k] === "boolean") now[k] = kept[k];
@@ -46,12 +49,12 @@ addEventListener("keydown", (e) => {
   if (name) options.set(name, !now[name]);
 });
 
-export function Switches({ round = false }: { round?: boolean }) {
+export function Switches({ round = false, only = SHOWN }: { round?: boolean; only?: Name[] }) {
   const chosen = useSyncExternalStore(options.watch, () => now);
   return (
-    <div className={round ? "switches round" : "switches"} role="group" aria-label="Help and sound">
-      {NAMES.map((name) => (
-        <label key={name} title={`${CHOICES[name].name} (${CHOICES[name].key.slice(3)})`}>
+    <div className={round ? "switches round" : "switches"} role="group" aria-label="Driving options">
+      {only.map((name) => (
+        <label key={name} title={byTouch ? undefined : `${CHOICES[name].name} (${CHOICES[name].key.slice(3)})`}>
           <input type="checkbox" checked={chosen[name]} onChange={(e) => options.set(name, e.target.checked)} />
           <Icon name={name} />
           <span>{CHOICES[name].name}</span>

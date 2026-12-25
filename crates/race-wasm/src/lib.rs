@@ -94,6 +94,13 @@ impl Game {
         rows.flat_map(|(side, speed)| [*side as f32, *speed as f32]).collect()
     }
 
+    /// How rivals changed, three numbers each: after which sector, what (0
+    /// braking, 1 line, 2 defence), and 1 if they became harder.
+    pub fn changes(&self) -> Vec<u8> {
+        let row = |(sector, what, harder)| [sector, what as u8, harder as u8];
+        self.world.changes().into_iter().flat_map(row).collect()
+    }
+
     pub fn hash(&self) -> u64 {
         self.world.hash()
     }
@@ -130,6 +137,31 @@ pub fn daily_code(year: u16, month: u8, day: u8) -> String {
 #[wasm_bindgen(js_name = builtIn)]
 pub fn built_in() -> Vec<String> {
     BUILT_IN.iter().flat_map(|(name, code)| [name.to_string(), code.to_text()]).collect()
+}
+
+/// The player name for three numbers, if they make one.
+#[wasm_bindgen(js_name = playerName)]
+pub fn player_name(a: u8, b: u8, n: u8) -> Option<String> {
+    names::name([a, b, n])
+}
+
+/// What a sent lap is: its track code and car, then its time and three sectors
+/// in milliseconds. Of a lap from another version only the code is given,
+/// because it would come out differently now.
+#[wasm_bindgen(js_name = lapAbout)]
+pub fn lap_about(bytes: &[u8]) -> Result<Vec<JsValue>, JsError> {
+    let refused = |e: Refused| JsError::new(&format!("{e:?}"));
+    let lap = match Lap::decode(bytes) {
+        Err(Refused::OldVersion) => {
+            let code = std::str::from_utf8(&bytes[4..14]).ok().and_then(TrackCode::parse);
+            return Ok(vec![code.ok_or_else(|| refused(Refused::Malformed))?.to_text().into()]);
+        }
+        lap => lap.map_err(refused)?,
+    };
+    let t = replay(&lap).map_err(refused)?;
+    let mut out = vec![lap.code.to_text().into(), JsValue::from(lap.car as u8)];
+    out.extend([t.ms, t.sectors[0], t.sectors[1], t.sectors[2]].map(JsValue::from));
+    Ok(out)
 }
 
 /// Drives a sent lap again: its inputs as steer, gas, brake, flags.

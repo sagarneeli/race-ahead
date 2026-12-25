@@ -1,5 +1,6 @@
 import { CAR, PER_CAR, PHASE, type Race, trackPoints } from "../engine/game";
-import { CAR_COLORS } from "../scene";
+import { bestOn } from "../engine/ghost";
+import { carColors } from "../scene";
 import { readPoints } from "../scene/road";
 import { DIAL, gear, lapTime } from "./gauge";
 import { Icon } from "./icons";
@@ -17,13 +18,17 @@ export class HudNumbers {
   private lapFrom = 0;
   private lap = 1;
   private best: number | undefined;
+  private colors: string[];
 
-  constructor(private race: Race) {
+  constructor(readonly race: Race) {
+    this.colors = carColors(race.setup.car);
     const points = readPoints(trackPoints(race.setup.code));
     this.length = points.length * 2;
     this.map = trackMap(get("map") as HTMLCanvasElement, points);
     this.put("rivals", `/${race.cars}`);
-    get("best").textContent = "–:––.––";
+    const best = race.trial ? bestOn(race.setup.code)?.ms : undefined;
+    this.put("best", best ? lapTime(best) : "–:––.––");
+    this.put("gap", "–");
   }
 
   private put(id: string, text: string) {
@@ -53,6 +58,15 @@ export class HudNumbers {
       if (el && el.dataset.state !== state) el.dataset.state = state;
     }
 
+    this.put("time", lapTime(race.phase === PHASE.countdown ? 0 : race.clock - this.lapFrom));
+    get("ready").hidden = race.phase !== PHASE.countdown;
+    // The map does not need every frame.
+    if (this.frame++ % 4 === 0) {
+      const dots = Array.from({ length: race.cars }, (_, i) => ({ x: race.now[i * PER_CAR], z: race.now[i * PER_CAR + 2], color: this.colors[i], mine: i === 0 }));
+      if (race.ghost) dots.push({ x: race.ghost.now[0], z: race.ghost.now[2], color: "#8fd0ff", mine: false });
+      this.map(dots);
+    }
+    if (race.trial) return this.gap();
     this.put("place", String(race.place()));
     const lap = Math.max(1, Math.min(race.setup.laps, Math.floor(race.now[CAR.at] / this.length) + 1));
     if (lap > this.lap) {
@@ -63,20 +77,25 @@ export class HudNumbers {
       this.put("best", lapTime(this.best));
     }
     this.put("lap", `${lap}/${race.setup.laps}`);
-    this.put("time", lapTime(race.phase === PHASE.countdown ? 0 : race.clock - this.lapFrom));
-    get("ready").hidden = race.phase !== PHASE.countdown;
-    // The map does not need every frame.
-    if (this.frame++ % 4 === 0) {
-      this.map(Array.from({ length: race.cars }, (_, i) => ({ x: race.now[i * PER_CAR], z: race.now[i * PER_CAR + 2], color: CAR_COLORS[i], mine: i === 0 })));
-    }
+  }
+
+  /** Seconds behind the ghost, at the end of each sector. */
+  private gap() {
+    const { ghost } = this.race.setup;
+    const ends = ghost && this.frame % 4 === 1 ? this.race.splits() : [];
+    if (!ghost || !ends.length) return;
+    const theirs = ghost.sectors.slice(0, ends.length).reduce((a, b) => a + b, 0);
+    const off = (ends[ends.length - 1] - theirs) / 1000;
+    this.put("gap", `${off < 0 ? "−" : "+"}${Math.abs(off).toFixed(2)}`);
   }
 }
 
-type Props = { hidden: boolean; note: string; count: number; onPause(): void };
+type Props = { hidden: boolean; trial: boolean; ghost: boolean; note: string; count: number; onPause(): void };
 
-export const Hud = ({ hidden, note, count, onPause }: Props) => (
+export const Hud = ({ hidden, trial, ghost, note, count, onPause }: Props) => (
   <div id="hud" className="on-road" hidden={hidden}>
-    <div className="standing plate">
+    <p className="gap plate" hidden={!ghost}><span>Ghost</span> <b id="gap">–</b></p>
+    <div className="standing plate" hidden={trial}>
       <p className="place"><b id="place">6</b><span id="rivals">/6</span></p>
       <p className="lap"><span>Lap</span> <b id="lap">1/3</b></p>
     </div>
