@@ -75,6 +75,10 @@ Sheets have one soft shadow and a hairline edge. Instruments have neither.
 - **Sheet:** pause, result and short messages. One main button, then others.
 - **Menu:** a panel beside the moving car; on tall screens it is a sheet under it. Race now is the one orange button on it.
 - **Choice cards:** tracks and cars. The chosen one swaps ink and paper, so color is not the only sign.
+- **Row of choices:** weather, rival level, tilt strength. Same rule as the cards, 46 px high. Settings from 1 to 5 say what each end means.
+- **Key buttons:** the action, then its key. While one waits for a key it says so.
+- **Pages to read:** privacy and results stand without the game, at most 66 characters wide.
+- **Charts:** blue for adaptive rivals, orange for fixed ones, in both themes. Every bar has its number, both charts share one scale, and a table follows.
 - **Text buttons:** underlined words for places to go next, 44 px high.
 - **Leaderboard rows:** rank, name, car, time, and a ghost button. The player's own row has a filled background and says "You".
 - **Ghost:** a pale blue car that can be seen through, without a shadow. The same blue marks it on the map.

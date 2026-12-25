@@ -49,8 +49,8 @@ test("home, board and result pass axe", async ({ page }, info) => {
   await expect(page.getByRole("listitem").first()).toBeVisible();
   await check("board");
   await button(page, "Back").click();
-  await button(page, "Controls").click();
-  await check("controls");
+  await button(page, "Settings").click();
+  await check("settings");
   await button(page, "Back").click();
   await button(page, "Time trial").click();
   await finish(page);

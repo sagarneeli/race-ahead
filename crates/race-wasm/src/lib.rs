@@ -128,6 +128,25 @@ pub fn read_words(text: &str) -> Vec<JsValue> {
     out
 }
 
+/// The code of a track with these seven settings, in the same order.
+#[wasm_bindgen(js_name = codeOf)]
+pub fn code_of(settings: &[u8], seed: u32) -> Option<String> {
+    let [scenery, weather, time, length, hills, corners, width] = *settings else { return None };
+    if [length, hills, corners, width].iter().any(|v| *v > 4) {
+        return None;
+    }
+    let settings = Settings {
+        scenery: Scenery::named(settings::SCENERY_NAMES.get(scenery as usize)?)?,
+        weather: Weather::named(settings::WEATHER_NAMES.get(weather as usize)?)?,
+        time: Time::named(settings::TIME_NAMES.get(time as usize)?)?,
+        length,
+        hills,
+        corners,
+        width,
+    };
+    Some(TrackCode { seed, settings }.to_text())
+}
+
 #[wasm_bindgen(js_name = dailyCode)]
 pub fn daily_code(year: u16, month: u8, day: u8) -> String {
     TrackCode::daily(year, month, day).to_text()

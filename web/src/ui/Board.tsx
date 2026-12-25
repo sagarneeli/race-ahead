@@ -39,7 +39,7 @@ export function Board({ track, onGhost, onBack }: Props) {
       (e) => here(() => {
         const none = e instanceof Refusal && e.reason === "not_found";
         setFailed(!none);
-        say(after.current || (none ? "Shared tracks have no leaderboard. Send a friend your lap instead." : "The leaderboard could not be reached. You can still race, and your laps are kept."));
+        say(after.current || (none ? "Only the listed tracks have a leaderboard. Send a friend your lap instead." : "The leaderboard could not be reached. You can still race, and your laps are kept."));
         after.current = "";
       }),
     );
@@ -114,13 +114,18 @@ export function Board({ track, onGhost, onBack }: Props) {
 
 function Sure({ onYes, onNo }: { onYes(): void; onNo(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Opening a dialog moves the focus to its first button, which here deletes.
+    dialog.current!.showModal();
+    keep.current!.focus();
+  }, []);
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby="sure" onCancel={(e) => (e.preventDefault(), onNo())}>
       <h2 id="sure">Delete your laps?</h2>
       <p>This removes your laps from every leaderboard and your best times from this device. It cannot be undone.</p>
       <button className="main" onClick={onYes}>Delete my laps</button>
-      <button className="other" autoFocus onClick={onNo}>Keep them</button>
+      <button ref={keep} className="other" onClick={onNo}>Keep them</button>
     </dialog>
   );
 }

@@ -2,7 +2,7 @@ import type { Controls } from "../controls";
 import type { Ghost } from "./ghost";
 import init, { Game, lapInputs } from "./pkg/race_wasm";
 
-export { trackPoints, dailyCode, builtIn } from "./pkg/race_wasm";
+export { trackPoints, dailyCode, builtIn, codeOf, readDescription } from "./pkg/race_wasm";
 export const engineReady = () => init();
 
 /** Numbers for each car in a view, in this order. */

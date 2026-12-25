@@ -14,6 +14,8 @@ export type Beats = {
 /** Runs the race at a steady 60 steps a second on any screen. */
 export class Loop {
   paused = false;
+  /** 1 is real time. */
+  rate = 1;
   private last: number | undefined;
   private owed = 0;
   private nextDraw = 0;
@@ -33,7 +35,7 @@ export class Loop {
       this.on.onGap();
       return;
     }
-    this.owed += passed;
+    this.owed += passed * this.rate;
     let steps = 0;
     while (this.owed >= STEP - 0.01 && steps < MOST_STEPS) {
       this.on.step();

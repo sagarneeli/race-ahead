@@ -28,6 +28,8 @@ type Props = {
   onFinish(session: Session): void;
   onAgain(): void;
   onHome(): void;
+  /** Whether this phone turned out not to give tilt readings. */
+  onNoTilt?(missing: boolean): void;
   ref?: Ref<RaceHandle>;
 };
 
@@ -40,17 +42,16 @@ function stillOf(code: string, hour?: Time) {
 }
 
 /** The race itself: the road, the numbers over it, and what interrupts it. */
-export function Race({ code, car, level = 0, hour, onState, onFinish, onAgain, onHome, ref }: Props) {
+export function Race({ code, car, level = 0, hour, onState, onFinish, onAgain, onHome, onNoTilt, ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const steer = useRef<HTMLDivElement>(null);
   const session = useRef<Session>(null);
   const numbers = useRef<HudNumbers>(null);
   const [{ state, count, run }, show] = useState<{ state: State; count: number; run?: Run }>({ state: "loading", count: 0 });
-  const [noTilt, setNoTilt] = useState(false);
   const running = RUNNING.includes(state);
   // The session outlives many renders, and must call the newest ones.
-  const latest = useRef({ onState, onFinish });
-  latest.current = { onState, onFinish };
+  const latest = useRef({ onState, onFinish, onNoTilt });
+  latest.current = { onState, onFinish, onNoTilt };
 
   useEffect(() => {
     const s = new Session(code, car, { level, hour }, () => {
@@ -77,10 +78,15 @@ export function Race({ code, car, level = 0, hour, onState, onFinish, onAgain, o
     if (!byTouch || options.now.tilt === tilting.current) return;
     tilting.current = options.now.tilt;
     const s = session.current!;
-    const source = options.now.tilt ? await tilt(() => 1) : null;
-    setNoTilt(options.now.tilt && !source);
+    const source = options.now.tilt ? await tilt(() => options.now.tiltPower) : null;
     if (session.current !== s || !options.now.tilt) source?.stop();
     s.tilt((options.now.tilt && source) || undefined);
+    if (source) latest.current.onNoTilt?.(false);
+    else if (options.now.tilt) {
+      // The switch goes back, and touch steering stays.
+      options.set("tilt", false);
+      latest.current.onNoTilt?.(true);
+    }
     if (!source) tilting.current = false;
   }
   useEffect(() => options.watch(() => void lean()), []);
@@ -113,7 +119,7 @@ export function Race({ code, car, level = 0, hour, onState, onFinish, onAgain, o
       <div ref={host} />
       <img className="still" src={stillOf(code, hour)} alt="" data-gone={!["loading", "no3d", "failed"].includes(state)} />
       <div id="steer" ref={steer} />
-      <Hud hidden={!running} trial={!!run?.trial} ghost={!!run?.ghost} note={noTilt ? "No tilt here: drag to steer" : "Get ready"} count={state === "resuming" ? count : 0} onPause={() => s?.pause()} />
+      <Hud hidden={!running} trial={!!run?.trial} ghost={!!run?.ghost} note="Get ready" count={state === "resuming" ? count : 0} onPause={() => s?.pause()} />
       {byTouch && <Pads hidden={!running} />}
       {state === "paused" && <Pause onResume={() => s?.resume()} onAgain={onAgain} onHome={onHome} />}
       {state === "upright" && <Hint icon="sideways">Turn your phone sideways</Hint>}

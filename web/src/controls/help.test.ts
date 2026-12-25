@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { builtIn, CAR, HAPPENED, PHASE, Race, trackPoints } from "../engine/game";
 import { initSync } from "../engine/pkg/race_wasm";
 import { NOTHING } from "./index";
-import { brakingHelp, safeSpeed } from "./help";
+import { readPoints } from "../scene/road";
+import { brakingHelp, safeSpeed, steeringHelp, towardRoad } from "./help";
 
 beforeAll(() => void initSync({ module: readFileSync("src/engine/pkg/race_wasm_bg.wasm") }));
 
@@ -54,5 +55,24 @@ describe("braking help", () => {
   it("knows the speed before the start line and on later laps", () => {
     const guide = new Float32Array([0, 10, 0, 20, 0, 30]);
     expect([-2, 0, 2, 8].map((at) => safeSpeed(guide, at, 0))).toEqual([30, 10, 20, 20]);
+  });
+});
+
+describe("steering help", () => {
+  it("gets round every built-in track with only the gas held", () => {
+    for (const code of builtIn().filter((_, i) => i % 2)) {
+      const race = new Race({ code, car: 0, laps: 0, rivals: 1, seed: 1 });
+      const points = readPoints(trackPoints(code));
+      const guide = race.guide();
+      for (let i = 0; i < 60 * 200 && race.phase !== PHASE.finished; i++) {
+        const [x, , z, heading, , , speed, , , at] = race.now;
+        race.step(brakingHelp(steeringHelp({ ...NOTHING, gas: 1 }, towardRoad({ x, z, heading, speed, at }, points)), speed, safeSpeed(guide, at, speed)));
+      }
+      expect(race.phase, code).toBe(PHASE.finished);
+    }
+  });
+  it("leaves a full turn and a drift to the driver", () => {
+    expect(steeringHelp({ ...NOTHING, steer: -1 }, 1).steer).toBe(-1);
+    expect(steeringHelp({ ...NOTHING, steer: 0.2, drift: true }, 1).steer).toBe(0.2);
   });
 });

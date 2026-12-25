@@ -4,7 +4,7 @@ import { readPoints } from "../scene/road";
 import { trackMap } from "./map";
 import { about, CARS, type Track } from "./tracks";
 
-function Map({ code }: { code: string }) {
+export function Map({ code }: { code: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (canvas.current!.clientWidth) trackMap(canvas.current!, readPoints(trackPoints(code)), 5);

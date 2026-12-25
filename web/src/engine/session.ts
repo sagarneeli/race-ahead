@@ -1,5 +1,6 @@
 import { combine, NOTHING, type Source } from "../controls";
-import { brakingHelp, safeSpeed } from "../controls/help";
+import { gamepad } from "../controls/gamepad";
+import { brakingHelp, safeSpeed, steeringHelp, towardRoad } from "../controls/help";
 import { keys } from "../controls/keys";
 import type { Tilt } from "../controls/tilt";
 import { Frames } from "../frames";
@@ -7,8 +8,9 @@ import { Scene } from "../scene";
 import { moodOf, type Time } from "../scene/mood";
 import { Quality } from "../scene/quality";
 import { readPoints } from "../scene/road";
+import { buzz } from "../haptics";
 import { Sound } from "../sound";
-import { options } from "../ui/options";
+import { byTouch, options } from "../ui/options";
 import { CAR, HAPPENED, PER_CAR, PHASE, Race, type Setup, trackPoints } from "./game";
 import { Loop } from "./loop";
 
@@ -65,6 +67,8 @@ export class Session {
   private timer = 0;
   private upright = 0;
   private started = false;
+  /** Steering help or slower speed was on at some point, so the lap is not ranked. */
+  eased = false;
   /** The 3D view was lost while nobody needed it. */
   private broken = false;
   private loaded = Promise.withResolvers<void>();
@@ -180,6 +184,7 @@ export class Session {
   private choose() {
     if (this.scene) this.scene.lineOn = options.now.line;
     if (this.sound) this.sound.on = options.now.sound;
+    this.loop.rate = this.started && options.now.slow ? 0.75 : 1;
   }
 
   private use(run: Race) {
@@ -200,7 +205,7 @@ export class Session {
   /** Starts as soon as the 3D view is there. Call from a tap, or browsers keep the sound off. */
   async start(mode: Mode, sources: Source[]) {
     this.sources.forEach((s) => s.stop());
-    this.sources = [keys(() => this.state === "racing" || this.state === "resuming"), ...sources];
+    this.sources = [keys(() => this.state === "racing" || this.state === "resuming", () => options.now.keys), gamepad(() => this.pause()), ...sources];
     await this.loaded.promise;
     if (!this.over) this.begin(mode);
   }
@@ -229,11 +234,13 @@ export class Session {
     this.use(new Race({ code: this.code, car: this.car, laps, rivals, ghost, seed: Math.floor(Math.random() * 1e6) }));
     this.frames = new Frames();
     this.ticks = 0;
+    this.eased = false;
     this.pressed = NOTHING;
     this.started = true;
     if (this.scene) this.scene.showing = false;
     // However the phone is held now is straight ahead.
     this.lean?.level();
+    this.choose();
     this.loop.resume();
     this.go("racing");
     if (this.broken) void this.rebuild();
@@ -249,6 +256,7 @@ export class Session {
     this.sound?.end();
     this.sound = undefined;
     this.started = false;
+    this.choose();
     this.use(new Race({ code: this.code, car: this.car, seed: 7, ...ON_SHOW }));
     if (this.scene) this.scene.showing = true;
     if (this.broken) return void this.rebuild();
@@ -307,14 +315,22 @@ export class Session {
       const { run, sound } = this;
       const speed = run.now[CAR.speed];
       this.pressed = combine([...this.sources, ...(this.lean ? [this.lean] : [])].map((s) => s.read()));
+      if (options.now.steer) this.pressed = steeringHelp(this.pressed, this.towardRoad());
+      this.eased ||= options.now.steer || options.now.slow;
       if (options.now.help) this.pressed = brakingHelp(this.pressed, speed, safeSpeed(this.guide, run.now[CAR.at], speed));
       // Three short notes, then a high one to go.
       if (!run.trial && this.ticks % 40 === 0 && this.ticks <= 120) sound?.beep(this.ticks < 120 ? 440 : 880, this.ticks < 120 ? 0.16 : 0.5);
       this.ticks++;
       run.step(this.pressed);
+      const shakes = byTouch && options.now.buzz;
+      if (shakes && this.ticks % 7 === 0 && speed > 8 && this.offRoad()) buzz.curb();
       for (const e of run.events()) {
         if (e.car !== 0) continue;
-        if (e.kind === HAPPENED.barrier || e.kind === HAPPENED.contact) sound?.hit(Math.min(1, speed / 40));
+        if (e.kind === HAPPENED.barrier || e.kind === HAPPENED.contact) {
+          sound?.hit(Math.min(1, speed / 40));
+          if (shakes) buzz.hit(speed / 40);
+        }
+        if (e.kind === HAPPENED.finish && shakes) buzz.finish();
         if (e.kind === HAPPENED.finish) [523, 659, 784].forEach((hz, i) => sound?.beep(hz, 0.45, i * 0.14));
       }
       if (run.phase === PHASE.finished) this.finish();
@@ -347,30 +363,36 @@ export class Session {
   private parade() {
     if (stillness.matches) return;
     if (this.run.phase === PHASE.finished) this.use(new Race(this.run.setup));
-    const { run, points, guide } = this;
-    const [at, speed] = [run.now[CAR.at], run.now[CAR.speed]];
-    const n = points.length;
-    const aim = points[(((Math.floor(at / 2) + Math.round(3 + speed * 0.22)) % n) + n) % n];
-    const off = Math.atan2(aim.z - run.now[CAR.z], aim.x - run.now[CAR.x]) - run.now[CAR.heading];
-    const safe = Math.min(38, safeSpeed(guide, at, speed));
-    run.step({ ...NOTHING, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 3)), gas: speed < safe ? 0.8 : 0, brake: speed > safe + 2 ? 0.8 : 0 });
+    const speed = this.run.now[CAR.speed];
+    const safe = Math.min(38, safeSpeed(this.guide, this.run.now[CAR.at], speed));
+    this.run.step({ ...NOTHING, steer: this.towardRoad(), gas: speed < safe ? 0.8 : 0, brake: speed > safe + 2 ? 0.8 : 0 });
+  }
+
+  private towardRoad() {
+    const n = this.run.now;
+    return towardRoad({ x: n[CAR.x], z: n[CAR.z], heading: n[CAR.heading], at: n[CAR.at], speed: n[CAR.speed] }, this.points);
+  }
+
+  private offRoad() {
+    const { run, points } = this;
+    const at = Math.floor(run.now[CAR.at] / 2);
+    const road = points[((at % points.length) + points.length) % points.length];
+    return Math.abs(run.now[CAR.side]) > road.width / 2 + 0.5;
   }
 
   private listen() {
-    const { run, points } = this;
+    const { run } = this;
     const place = (i: number) => {
       const c = run.now.subarray(i * PER_CAR);
       return { x: c[CAR.x], z: c[CAR.z], heading: c[CAR.heading], speed: c[CAR.speed], slide: c[CAR.slide] };
     };
-    const at = Math.floor(run.now[CAR.at] / 2);
-    const road = points[((at % points.length) + points.length) % points.length];
     this.sound?.update({
       me: place(0),
       rivals: Array.from({ length: run.cars - 1 }, (_, i) => place(i + 1)),
       gas: this.pressed.gas,
       brake: this.pressed.brake,
       boost: run.now[CAR.boost] > 0,
-      offRoad: Math.abs(run.now[CAR.side]) > road.width / 2 + 0.5,
+      offRoad: this.offRoad(),
     });
   }
 

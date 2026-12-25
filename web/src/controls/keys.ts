@@ -1,20 +1,25 @@
 import type { Source } from "./index";
 
-const KEYS: Record<string, string> = {
-  ArrowLeft: "left", KeyA: "left",
-  ArrowRight: "right", KeyD: "right",
-  ArrowUp: "gas", KeyW: "gas",
-  ArrowDown: "brake", KeyS: "brake",
-  Space: "drift", KeyR: "reset",
-  ShiftLeft: "nitro", ShiftRight: "nitro", KeyN: "nitro",
+export type Action = "gas" | "brake" | "left" | "right" | "drift" | "nitro" | "reset";
+export type Keys = Record<Action, string[]>;
+export const USUAL: Keys = {
+  gas: ["ArrowUp", "KeyW"],
+  brake: ["ArrowDown", "KeyS"],
+  left: ["ArrowLeft", "KeyA"],
+  right: ["ArrowRight", "KeyD"],
+  drift: ["Space"],
+  nitro: ["ShiftLeft", "ShiftRight", "KeyN"],
+  reset: ["KeyR"],
 };
+export const ACTIONS = Object.keys(USUAL) as Action[];
+export const actionOf = (keys: Keys, code: string) => ACTIONS.find((a) => keys[a].includes(code));
 
 /** `when` says whether the race wants keys now. Menus need the same ones. */
-export function keys(when: () => boolean): Source {
+export function keys(when: () => boolean, chosen: () => Keys = () => USUAL): Source {
   const down = new Set<string>();
   let steer = 0;
   const press = (e: KeyboardEvent) => {
-    const action = KEYS[e.code];
+    const action = actionOf(chosen(), e.code);
     if (!action || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.type === "keyup") return void down.delete(action);
     if (!when()) return;

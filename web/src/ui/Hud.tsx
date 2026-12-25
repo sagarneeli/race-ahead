@@ -1,11 +1,12 @@
 import { CAR, PER_CAR, PHASE, type Race, trackPoints } from "../engine/game";
+import { keyName } from "./Settings";
 import { bestOn } from "../engine/ghost";
 import { carColors } from "../scene";
 import { readPoints } from "../scene/road";
 import { DIAL, gear, lapTime } from "./gauge";
 import { Icon } from "./icons";
 import { trackMap } from "./map";
-import { Switches } from "./options";
+import { options, Switches } from "./options";
 
 const get = (id: string) => document.getElementById(id)!;
 
@@ -104,7 +105,7 @@ export const Hud = ({ hidden, trial, ghost, note, count, onPause }: Props) => (
       <div><dt>Best</dt><dd id="best">–:––.––</dd></div>
     </dl>
     <canvas id="map" aria-hidden="true" />
-    <div className="nitro plate" id="tank"><span>Nitro <kbd>Shift</kbd></span><i><i /></i></div>
+    <div className="nitro plate" id="tank"><span>Nitro <kbd>{keyName(options.now.keys.nitro[0])}</kbd></span><i><i /></i></div>
     <div className="corner">
       <Switches round />
       <button id="pause" aria-label="Pause" onClick={onPause}><Icon name="pause" /></button>

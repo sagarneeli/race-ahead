@@ -24,14 +24,18 @@ export type Done = {
   sectors: number[];
   ghost?: Ghost;
   changes: string[];
+  /** Set when rivals did not adapt. */
+  level?: string;
+  /** Driven with help that keeps a lap off the leaderboard. */
+  eased: boolean;
   /** The lap's number in the outbox. */
   sent?: string;
   numbers: [string, string][];
 };
 
 /** Reads everything from a finished race once, and hands a time trial to the outbox. */
-export function finished({ run, frames, quality, scene }: Session): Done {
-  const { code, car, ghost } = run.setup;
+export function finished({ run, frames, quality, scene, eased }: Session): Done {
+  const { code, car, ghost, rivals } = run.setup;
   const ends = run.splits();
   const laps = Array.from({ length: Math.floor(ends.length / 3) }, (_, lap) => [0, 1, 2].map((s) => ends[lap * 3 + s] - (ends[lap * 3 + s - 1] ?? 0)));
   const total = (lap: number[]) => lap.reduce((a, b) => a + b, 0);
@@ -39,7 +43,7 @@ export function finished({ run, frames, quality, scene }: Session): Done {
   const r = frames.report(quality?.level ?? 0);
   const info = scene?.renderer.info.render ?? { triangles: 0, calls: 0 };
   const done: Done = {
-    trial: run.trial, code, ghost, sectors, ms: run.clock, changes: [],
+    trial: run.trial, code, ghost, sectors, ms: run.clock, changes: [], eased, level: ["easy", "medium", "hard"][rivals],
     title: run.place() === 1 ? "You won" : `You finished ${PLACES[run.place()]}`,
     numbers: [
       ["Late pictures (goal under 1%)", `${(r.late * 100).toFixed(2)}%`],
@@ -51,10 +55,12 @@ export function finished({ run, frames, quality, scene }: Session): Done {
   };
   if (run.trial) {
     const best = bestOn(code)?.ms ?? Infinity;
-    done.title = done.ms < best ? `New best ${lapTime(done.ms)}` : lapTime(done.ms);
-    const lap = run.lap();
-    keepBest(code, lap, car, done.ms, sectors);
-    done.sent = queueLap(lap);
+    done.title = done.ms < best && !eased ? `New best ${lapTime(done.ms)}` : lapTime(done.ms);
+    if (!eased) {
+      const lap = run.lap();
+      keepBest(code, lap, car, done.ms, sectors);
+      done.sent = queueLap(lap);
+    }
   } else {
     const by = new Map<number, string[]>();
     for (const { after, what, harder } of run.changes()) by.set(after, [...(by.get(after) ?? []), CHANGES[what][+harder]]);
@@ -81,7 +87,7 @@ function words(news: News | undefined) {
   switch (news?.kind) {
     case "done": {
       const time = `Checked by the server: ${lapTime(news.ms)}`;
-      if (news.rank === null) return time + ". Shared tracks have no leaderboard.";
+      if (news.rank === null) return time + ". Only the listed tracks have a leaderboard.";
       return news.best < news.ms ? `${time}. Your best, ${lapTime(news.best)}, is in place ${news.rank}.` : `${time}, place ${news.rank}.`;
     }
     case "waiting":
@@ -123,7 +129,7 @@ export function Result({ done, onAgain, onBoard, onHome }: Props) {
     <section id="result" className="sheet" aria-labelledby="result-title">
       <div>
         <h2 id="result-title">{done.title}</h2>
-        {trial && <p id="news" role="status">{words(news)}</p>}
+        {trial && <p id="news" role="status">{done.eased ? "Steering help or slower speed was on, so this lap is not ranked and not kept as your best." : words(news)}</p>}
         <table>
           <caption>{trial ? (ghost ? `Against ${ghost.whose}` : "Your lap") : `Race time ${lapTime(done.ms)}. Your best lap:`}</caption>
           <tbody>
@@ -133,7 +139,7 @@ export function Result({ done, onAgain, onBoard, onHome }: Props) {
             <tr className="sum"><th scope="row">Lap</th><td>{lapTime(sectors.reduce((a, b) => a + b, 0))}</td>{ghost && <td>{against(done.ms - ghost.ms)}</td>}</tr>
           </tbody>
         </table>
-        {!trial && (done.changes.length ? <ul>{done.changes.map((c) => <li key={c}>{c}</li>)}</ul> : <p className="soft">Rivals kept the same pace all race.</p>)}
+        {!trial && (done.level ? <p className="soft">Rivals drove at a fixed level: {done.level}.</p> : done.changes.length ? <ul>{done.changes.map((c) => <li key={c}>{c}</li>)}</ul> : <p className="soft">Rivals kept the same pace all race.</p>)}
       </div>
       <div>
         <button className="main" autoFocus onClick={onAgain}>{trial ? "Drive again" : "Race again"}</button>

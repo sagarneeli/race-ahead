@@ -7,6 +7,17 @@ export function safeSpeed(guide: Float32Array, at: number, speed: number) {
   return guide[((i + n) % n) * 2 + 1];
 }
 
+/** How hard to steer, -1 to 1, to follow the middle of the road from here. */
+export function towardRoad(car: { x: number; z: number; heading: number; at: number; speed: number }, points: { x: number; z: number }[]) {
+  const n = points.length;
+  const aim = points[(((Math.floor(car.at / 2) + Math.round(3 + car.speed * 0.22)) % n) + n) % n];
+  const off = Math.atan2(aim.z - car.z, aim.x - car.x) - car.heading;
+  return Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 3));
+}
+
+/** Steers along the road where the driver does not. A full turn is always the driver's own. */
+export const steeringHelp = (c: Controls, road: number): Controls => (c.drift ? c : { ...c, steer: Math.max(-1, Math.min(1, c.steer + road * (1 - Math.abs(c.steer)))) });
+
 /** Lifts off and brakes for a corner that is coming too fast. It never steers,
  *  never speeds up, and keeps out of the way of a drift. */
 export function brakingHelp(c: Controls, speed: number, safe: number): Controls {

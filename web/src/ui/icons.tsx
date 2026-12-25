@@ -10,6 +10,9 @@ const PATHS = {
   drift: '<path d="M7 20c-3-5 9-6 6-11-1-2-4-2-4-5M15 20c-2-4 6-6 4-11"/>',
   nitro: '<path d="M13 2L5 13.5h6L10 22l9-12.5h-6.5z"/>',
   brake: '<path d="M12 4v16M5 13l7 7 7-7"/>',
+  steer: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.4 10.5l6.4.9M20.6 10.5l-6.4.9M12 14.2V21"/>',
+  slow: '<path d="M4 17a8.5 8.5 0 1 1 16 0M12 15L7.5 10.5"/>',
+  buzz: '<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.5 9v6M19.5 9v6"/>',
   ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.4-2-2.3 2-2.3-2-2.3 2-2.3-2zM9.5 11v.01M14.5 11v.01"/>',
   sideways: '<rect x="3" y="7.5" width="18" height="9" rx="2"/><path d="M6 4.2A9 9 0 0 1 16 3M16 3l-2.6-1.6M16 3l-1.9 2.4"/>',
 };

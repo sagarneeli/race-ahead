@@ -19,8 +19,8 @@ for (const colorScheme of ["light", "dark"])
     const lap = await rival(page, info).catch((e) => console.log(e.message));
     await page.waitForTimeout(3000);
     await shot("1home");
-    await press("Controls");
-    await shot("2controls");
+    await press("Settings");
+    await shot("2settings");
     await press("Back");
     if (name !== "tall") {
       await press("Time trial");

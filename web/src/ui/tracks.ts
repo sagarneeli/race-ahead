@@ -1,7 +1,7 @@
 import { builtIn, dailyCode, trackPoints } from "../engine/game";
 import { readCode, type Time } from "../scene/mood";
 
-export type Track = { key: "today" | "shared" | "0" | "1" | "2"; name: string; code: string };
+export type Track = { key: "today" | "shared" | "own" | "0" | "1" | "2"; name: string; code: string };
 export const CARS = [
   { name: "Swift", feel: "Brakes best" },
   { name: "Heavy", feel: "Top speed" },

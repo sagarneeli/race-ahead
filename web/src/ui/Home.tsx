@@ -1,11 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from "react";
 import type { State } from "../engine/session";
 import { byTouch, Switches } from "./options";
 import { CarPicker, TrackPicker } from "./Picker";
 import type { Track } from "./tracks";
-
-const KEYS = [["Arrows, WASD", "Drive"], ["Shift", "Nitro"], ["Space", "Drift"], ["R", "Back to the road"], ["T", "Restart a time trial"], ["Esc", "Pause"]];
-const TOUCH = [["Left side", "Drag to steer"], ["Gas", "Always on"], ["Brake", "Hold to slow down"], ["Drift", "Hold in a turn"], ["Nitro", "Hold for a boost"]];
 
 export const NOTES: Partial<Record<State, string>> = {
   no3d: "This browser cannot show 3D. Try a newer browser, or turn on hardware acceleration in its settings.",
@@ -31,10 +27,11 @@ type Props = {
   onRace(): void;
   onTrial(): void;
   onBoard(): void;
+  onMake(): void;
+  onSettings(): void;
 };
 
-export function Home({ state, note, tracks, track, car, asked, onTrack, onCar, onRace, onTrial, onBoard }: Props) {
-  const [help, setHelp] = useState(false);
+export function Home({ state, note, tracks, track, car, asked, onTrack, onCar, onRace, onTrial, onBoard, onMake, onSettings }: Props) {
   const broken = state === "no3d" || state === "failed";
   return (
     <main className="menu">
@@ -50,26 +47,12 @@ export function Home({ state, note, tracks, track, car, asked, onTrack, onCar, o
       )}
       <div className="more">
         <button onClick={onBoard}>Leaderboard</button>
-        <button onClick={() => setHelp(true)}>Controls</button>
+        <button onClick={onMake}>Make a track</button>
+        <button onClick={onSettings}>Settings</button>
       </div>
       <p className="note" role="status">{NOTES[state] ?? note}</p>
+      <p className="credit"><a href="/results">How close the rivals race</a> <a href="/privacy">Privacy</a></p>
       <Credit />
-      {help && <Controls onClose={() => setHelp(false)} />}
     </main>
-  );
-}
-
-function Controls({ onClose }: { onClose(): void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
-  return (
-    <dialog ref={dialog} className="sheet" aria-labelledby="controls" onCancel={(e) => (e.preventDefault(), onClose())}>
-      <h2 id="controls">Controls</h2>
-      <dl className="keys">
-        {(byTouch ? TOUCH : KEYS).map(([key, does]) => <Fragment key={key}><dt>{key}</dt><dd>{does}</dd></Fragment>)}
-      </dl>
-      <Switches />
-      <button className="main" autoFocus onClick={onClose}>Back</button>
-    </dialog>
   );
 }

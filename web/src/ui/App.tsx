@@ -6,16 +6,28 @@ import type { Mode, State } from "../engine/session";
 import { load, save } from "../engine/store";
 import { Board } from "./Board";
 import { Challenge, Fetching } from "./Challenge";
+import { codeOfOwn, Describe, lastOwn, type Own } from "./Describe";
 import { Home, NOTES, Title } from "./Home";
+import { options } from "./options";
+import { Privacy } from "./Privacy";
 import { Race, type RaceHandle } from "./Race";
 import { type Done, finished, Result } from "./Result";
+import { Results } from "./Results";
+import { Settings } from "./Settings";
 import { everyTrack, hourOf, type Track, trackOf } from "./tracks";
 
 const query = new URLSearchParams(location.search);
 const number = (name: string, usual: number, most: number) => Math.min(most, Math.max(0, Math.floor(Number(query.get(name) ?? usual)) || 0));
 const MENU: State[] = ["loading", "ready", "no3d", "failed"];
 
+const PAGES: Record<string, () => React.ReactNode> = { "/privacy": Privacy, "/results": Results };
+
 export function App() {
+  const Page = PAGES[location.pathname.replace(/\/$/, "")];
+  return Page ? <Page /> : <Play />;
+}
+
+function Play() {
   const [engine, setEngine] = useState<"loading" | "ready" | "failed">("loading");
   useEffect(() => {
     const font = document.fonts.load("800 40px 'Saira Variable'").catch(() => {});
@@ -31,11 +43,18 @@ function readLink() {
   return { lap: kind === "c" ? what : undefined, code: kind === "t" ? what : query.get("code") ?? undefined };
 }
 
+const ownTrack = (own: Own | undefined): Track | undefined => {
+  const code = codeOfOwn(own);
+  return code ? { key: "own", name: "Your track", code } : undefined;
+};
+
 type Choice = { track: Track["key"]; car: number };
 
 function Game() {
   const race = useRef<RaceHandle>(null);
-  const [tracks] = useState(everyTrack);
+  const [listed] = useState(everyTrack);
+  const [own, setOwn] = useState(() => ownTrack(lastOwn()));
+  const tracks = own ? [...listed, own] : listed;
   const [link] = useState(readLink);
   const [linked] = useState(() => (link.code ? trackOf(link.code, tracks) : undefined));
   const [choice] = useState(() => load<Partial<Choice>>("choice", {}));
@@ -44,7 +63,8 @@ function Game() {
   /** The lap of a challenge link, until it is here. */
   const [awaited, setAwaited] = useState(link.lap);
   const [dare, setDare] = useState<Ghost>();
-  const [board, setBoard] = useState(false);
+  const [screen, setScreen] = useState<"home" | "board" | "make" | "settings">("home");
+  const [noTilt, setNoTilt] = useState(false);
   const [state, setState] = useState<State>("loading");
   const [asked, setAsked] = useState(false);
   const [done, setDone] = useState<Done>();
@@ -58,7 +78,7 @@ function Game() {
   };
   const pickCar = (c: number) => (setCar(c), keep({ car: c }));
 
-  const RACE: Mode = { laps: Math.max(1, number("laps", 3, 9)), rivals: 3 };
+  const against = (): Mode => ({ laps: Math.max(1, number("laps", 3, 9)), rivals: options.now.rivals });
   const trial = (ghost = myGhost(track.code)): Mode => ({ laps: 0, rivals: 0, ghost });
   const start = async (mode: Mode | Promise<Mode>) => {
     setAsked(true);
@@ -71,7 +91,7 @@ function Game() {
   };
   const changed = (next: State) => {
     setState(next);
-    if (next === "racing") (setAsked(false), setDone(undefined), setBoard(false));
+    if (next === "racing") (setAsked(false), setDone(undefined), setScreen("home"));
   };
   const leave = () => {
     setDone(undefined);
@@ -92,26 +112,39 @@ function Game() {
     }} />;
   }
   const menu = MENU.includes(state);
+  const back = () => setScreen("home");
+  const refused = noTilt ? "This phone gives no tilt readings. Drag to steer instead." : "";
   const shown = track.key === "shared" ? [...tracks, track] : linked?.key === "shared" ? [...tracks, linked] : tracks;
   return (
     <>
-      <Race key={track.code} ref={race} code={track.code} car={car} level={number("quality", 0, 3)} hour={hourOf(track)} onState={changed} onFinish={(s) => setDone(finished(s))} onAgain={() => race.current!.again()} onHome={home} />
-      {menu && (board ? (
-        <Board track={track} onBack={() => setBoard(false)} onGhost={(ghost) => start(ghost.then((g) => trial(g)))} />
+      <Race key={track.code} ref={race} code={track.code} car={car} level={number("quality", 0, 3)} hour={hourOf(track)} onState={changed} onFinish={(s) => setDone(finished(s))} onAgain={() => race.current!.again()} onHome={home} onNoTilt={setNoTilt} />
+      {menu && (screen === "settings" ? (
+        <Settings note={refused} onBack={back} />
+      ) : screen === "make" ? (
+        <Describe onBack={back} onUse={(made) => {
+          const next = ownTrack(made)!;
+          save("own", made);
+          setOwn(next);
+          pickTrack(next);
+          back();
+        }} />
+      ) : screen === "board" ? (
+        <Board track={track} onBack={back} onGhost={(ghost) => start(ghost.then((g) => trial(g)))} />
       ) : dare ? (
         <Challenge state={state} track={track} ghost={dare} car={car} asked={asked} onCar={pickCar} onRace={() => void start(trial(dare))} onHome={home} />
       ) : (
         <Home
           state={state} tracks={shown} track={track} car={car} asked={asked}
-          note={link.code && !linked ? "That link is not a track. Pick one here instead." : undefined}
-          onTrack={pickTrack} onCar={pickCar} onRace={() => void start(RACE)} onTrial={() => void start(trial())} onBoard={() => setBoard(true)}
+          note={link.code && !linked ? "That link is not a track. Pick one here instead." : refused}
+          onTrack={pickTrack} onCar={pickCar} onRace={() => void start(against())} onTrial={() => void start(trial())}
+          onBoard={() => setScreen("board")} onMake={() => setScreen("make")} onSettings={() => setScreen("settings")}
         />
       ))}
       {state === "finished" && done && (
         <Result
-          done={done} onHome={home} onBoard={() => (leave(), setBoard(true))}
+          done={done} onHome={home} onBoard={() => (leave(), setScreen("board"))}
           // The player's own ghost may be a better lap now. Another driver's stays.
-          onAgain={() => race.current!.again(done.trial ? trial(done.ghost && done.ghost.whose !== "your best" ? done.ghost : undefined) : RACE)}
+          onAgain={() => race.current!.again(done.trial ? trial(done.ghost && done.ghost.whose !== "your best" ? done.ghost : undefined) : against())}
         />
       )}
     </>
