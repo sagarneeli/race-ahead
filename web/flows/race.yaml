@@ -3,6 +3,12 @@ name: A lap can be driven to the finish
 ---
 - launchApp:
     clearState: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # The game is always sideways. Taps land in the right place only when the phone is too.
+      - setOrientation: LANDSCAPE_LEFT
 - extendedWaitUntil:
     visible: "Race now"
     timeout: 180000

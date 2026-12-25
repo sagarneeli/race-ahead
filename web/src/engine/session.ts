@@ -113,7 +113,9 @@ export class Session {
       get scene() { return s.scene; },
       get quality() { return s.quality; },
       sound: () => s.sound,
-      kit: { Race, builtIn, readCode, trackPoints },    };
+      get rate() { return s.loop.rate; },
+      kit: { Race, builtIn, readCode, trackPoints },
+    };
   }
 
   private get over() {

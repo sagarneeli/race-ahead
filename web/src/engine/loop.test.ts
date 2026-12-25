@@ -27,6 +27,14 @@ describe("Loop", () => {
     }
   });
 
+  it("runs at three quarters of its speed when slowed", () => {
+    let steps = 0;
+    const loop = new Loop({ step: () => steps++, draw: () => {}, onGap: () => {} });
+    loop.rate = 0.75;
+    for (const t of every(1000 / 60, 601)) loop.frame(t);
+    expect(Math.abs(steps - 450)).toBeLessThanOrEqual(1);
+  });
+
   it("draws at most 60 times a second", () => {
     const { draws } = run(every(1000 / 120, 1201));
     expect(draws.length).toBeGreaterThan(590);

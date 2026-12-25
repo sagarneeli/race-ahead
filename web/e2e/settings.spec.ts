@@ -76,14 +76,9 @@ test("the race runs at three quarters of its speed when slowed", async ({ page }
   await flip(page, "Slower speed").check({ force: true });
   await button(page, "Back").click();
   await button(page, "Time trial").click();
-  const clock = () => page.evaluate(() => [(globalThis as any).raceAhead.run.clock as number, performance.now()]);
-  await expect.poll(async () => (await clock())[0]).toBeGreaterThan(300);
-  const a = await clock();
-  await page.waitForTimeout(2500);
-  const b = await clock();
-  const rate = (b[0] - a[0]) / (b[1] - a[1]);
-  expect(rate).toBeGreaterThan(0.6);
-  expect(rate).toBeLessThan(0.8);
+  await expect.poll(() => page.evaluate(() => (globalThis as any).raceAhead.run.clock as number)).toBeGreaterThan(300);
+  // What this does to the clock is checked in loop.test.ts, because a slow computer cannot keep time.
+  expect(await page.evaluate(() => (globalThis as any).raceAhead.rate as number)).toBe(0.75);
 });
 
 test("rivals can be set to a fixed level", async ({ page }) => {
