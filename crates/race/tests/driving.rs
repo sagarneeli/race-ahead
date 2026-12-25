@@ -1,0 +1,219 @@
+use race::rival::{Driver, Skill};
+use race::*;
+
+fn code(i: u32) -> TrackCode {
+    let level = |k: u32| (i / 5u32.pow(k) % 5) as u8;
+    let weather = [Weather::Clear, Weather::Rain, Weather::Fog, Weather::Snow][(i % 4) as usize];
+    let settings = Settings {
+        weather,
+        length: level(0).min(2),
+        hills: level(1),
+        corners: level(2),
+        width: level(3),
+        ..BUILT_IN[0].1.settings
+    };
+    TrackCode { seed: i * 31, settings }
+}
+
+fn random_input(r: &mut math::Rng) -> Input {
+    Input {
+        steer: r.bits() as i8,
+        gas: r.bits() as u8,
+        brake: if r.below(4) == 0 { r.bits() as u8 } else { 0 },
+        flags: (r.below(6) == 0) as u8,
+    }
+}
+
+const CARS: [CarKind; 3] = [CarKind::Swift, CarKind::Heavy, CarKind::Loose];
+const GAS: Input = Input { steer: 0, gas: 255, brake: 0, flags: 0 };
+
+#[test]
+fn cars_respect_their_limits() {
+    for i in 0..60 {
+        let kind = CARS[i as usize % 3];
+        let mut w = World::new(build(&code(i)), kind, Mode::Trial, i);
+        let mut r = math::Rng::new(i as u64, 9);
+        let mut held = GAS;
+        let mut before = w.cars()[0].velocity;
+        for t in 0..3600 {
+            if t % 20 == 0 {
+                held = random_input(&mut r);
+            }
+            w.step(held);
+            let v = w.cars()[0].velocity;
+            assert!(w.cars()[0].speed <= kind.figures().top_speed + 1e-9);
+            let change = ((v[0] - before[0]).powi(2) + (v[1] - before[1]).powi(2)).sqrt() * 60.0;
+            let edge = w.track().points[0].width / 2.0 + 3.0;
+            let hit = w.cars()[0].side.abs() > edge - 0.6; // rubbing the barrier
+                                                           // Tires, plus gravity on slopes and banks, plus drag at top speed.
+            let most = kind.figures().grip + 9.81 * 0.24 + kind.figures().push;
+            assert!(hit || change <= most, "{i}: {change} m/s2 at step {t}, limit {most}");
+            before = v;
+        }
+    }
+}
+
+#[test]
+fn weather_changes_grip_as_promised() {
+    let g = |w| CarKind::Swift.grip(w, true);
+    assert_eq!(g(Weather::Fog), g(Weather::Clear));
+    assert!(g(Weather::Rain) < g(Weather::Clear) && g(Weather::Snow) < g(Weather::Rain));
+    assert!(CarKind::Swift.grip(Weather::Clear, false) < g(Weather::Rain));
+}
+
+#[test]
+fn the_car_stays_on_the_ground() {
+    for i in 0..200 {
+        let track = build(&code(i));
+        let mut w = World::new(track.clone(), CarKind::Loose, Mode::Trial, i);
+        let mut r = math::Rng::new(i as u64, 4);
+        for t in 0..1200 {
+            let input = if t % 3 == 0 { random_input(&mut r) } else { GAS };
+            w.step(input);
+            let car = &w.cars()[0];
+            let near =
+                |p: &&Point| (p.pos[0] - car.pos[0]).powi(2) + (p.pos[2] - car.pos[2]).powi(2);
+            let p = track.points.iter().min_by(|a, b| near(a).total_cmp(&near(b))).unwrap();
+            let side = car.side.abs();
+            assert!(side <= p.width / 2.0 + 3.0 + 0.3, "{i}: {side} m from the middle");
+            let most = side * 0.125 + 0.13 * 1.5 + 0.1;
+            let off = (car.pos[1] - p.pos[1]).abs();
+            assert!(off <= most, "{i}: {off} m off the ground, {side} from the middle");
+        }
+    }
+}
+
+#[test]
+fn contacts_separate_cars() {
+    let mode = Mode::Race { laps: 1, rivals: Rivals::Medium };
+    let mut w = World::new(build(&code(3)), CarKind::Swift, mode, 1);
+    for car in 0..6 {
+        w.put(car, 200.0, 0.0, 0.0);
+    }
+    for _ in 0..60 {
+        w.step(Input::default()); // still counting down, so nobody drives
+    }
+    for a in 0..6 {
+        assert!(w.cars()[a].speed < 0.5, "car {a} was thrown at {}", w.cars()[a].speed);
+        for b in 0..a {
+            let (p, q) = (w.cars()[a].pos, w.cars()[b].pos);
+            let apart = ((p[0] - q[0]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+            assert!(apart > 2.0, "cars {a} and {b} are {apart} m apart");
+        }
+    }
+}
+
+#[test]
+fn a_bump_never_adds_energy() {
+    let mode = Mode::Race { laps: 1, rivals: Rivals::Medium };
+    let mut w = World::new(build(&code(3)), CarKind::Swift, mode, 1);
+    w.put(0, 100.0, 0.0, 40.0);
+    w.put(1, 101.0, 0.5, 5.0);
+    let energy = |w: &World| w.cars()[..2].iter().map(|c| c.speed * c.speed).sum::<f64>();
+    let before = energy(&w);
+    w.step(Input::default());
+    assert!(energy(&w) < before, "{} from {before}", energy(&w));
+}
+
+#[test]
+fn shortcuts_do_not_count() {
+    for i in 0..60 {
+        let track = build(&code(i));
+        for steer in [-127, -40, 40, 127] {
+            let mut w = World::new(track.clone(), CarKind::Swift, Mode::Trial, 0);
+            let (mut travelled, mut last) = (0.0f64, w.cars()[0].pos);
+            for _ in 0..3600 {
+                w.step(Input { steer, ..GAS });
+                let p = w.cars()[0].pos;
+                travelled += ((p[0] - last[0]).powi(2) + (p[2] - last[2]).powi(2)).sqrt();
+                last = p;
+                if w.phase() == Phase::Finished {
+                    assert!(travelled > track.length * 0.8, "{i}: a lap in {travelled} m");
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn driving_back_over_the_line_is_not_a_lap() {
+    let track = build(&code(7));
+    let mut w = World::new(track, CarKind::Swift, Mode::Trial, 0);
+    w.put(0, 5.0, 0.0, 0.0);
+    for _ in 0..600 {
+        w.step(Input { brake: 255, ..Input::default() }); // reverses
+    }
+    for _ in 0..600 {
+        w.step(GAS);
+    }
+    assert_eq!((w.phase(), w.cars()[0].lap), (Phase::Racing, 0));
+}
+
+#[test]
+fn reset_always_helps() {
+    for i in 0..1000 {
+        let mut w = World::new(build(&code(i % 100)), CARS[i as usize % 3], Mode::Trial, i);
+        let mut r = math::Rng::new(i as u64, 5);
+        for _ in 0..r.below(900) {
+            w.step(random_input(&mut r));
+        }
+        if w.phase() == Phase::Finished {
+            continue;
+        }
+        let before = w.cars()[0].at;
+        w.step(Input { flags: 2, ..Input::default() });
+        let car = &w.cars()[0];
+        assert!(car.on_road && car.speed == 0.0, "{i}");
+        assert!(car.at <= before + 1e-9, "{i}: moved ahead from {before} to {}", car.at);
+        let from = car.at;
+        for _ in 0..115 {
+            w.step(GAS);
+        }
+        assert_eq!(w.cars()[0].at, from, "{i}: held for two seconds");
+        for _ in 0..60 {
+            w.step(GAS);
+        }
+        assert!(w.cars()[0].at > from + 1.0, "{i}: faces forward and drives on");
+    }
+}
+
+#[test]
+fn rivals_finish() {
+    for i in 0..300 {
+        let track = build(&code(i));
+        let kind = CARS[i as usize % 3];
+        let level = [Rivals::Easy, Rivals::Medium, Rivals::Hard][(i / 7 % 3) as usize];
+        let mut me = Driver::new(&track, kind, Skill::even(0.5), i);
+        let mut w = World::new(track, kind, Mode::Race { laps: 1, rivals: level }, i);
+        let mut ticks = 0;
+        while w.cars().iter().any(|c| c.finished.is_none()) {
+            let input = me.input(w.cars(), 0);
+            w.step(input);
+            ticks += 1;
+            assert!(
+                ticks < 60 * 200,
+                "{i}: {:?}",
+                w.cars().iter().map(|c| c.at).collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
+fn harder_rivals_are_faster() {
+    let mut total = [0u64; 3];
+    for i in 0..20 {
+        for (k, skill) in [0.2, 0.5, 0.9].into_iter().enumerate() {
+            let track = build(&code(i));
+            let mut d = Driver::new(&track, CarKind::Swift, Skill::even(skill), i);
+            let mut w = World::new(track, CarKind::Swift, Mode::Trial, i);
+            while w.phase() != Phase::Finished {
+                let input = d.input(w.cars(), 0);
+                w.step(input);
+            }
+            total[k] += w.cars()[0].finished.unwrap() as u64;
+        }
+    }
+    assert!(total[0] > total[1] * 103 / 100 && total[1] > total[2] * 103 / 100, "{total:?}");
+}

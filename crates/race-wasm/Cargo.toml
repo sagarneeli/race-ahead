@@ -1,0 +1,13 @@
+[package]
+name = "race-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+race = { path = "../race" }
+wasm-bindgen = "0.2"

@@ -1,0 +1,113 @@
+//! The race engine for the browser.
+
+use race::*;
+use wasm_bindgen::prelude::*;
+
+fn track_from(code: &str) -> Result<Track, JsError> {
+    TrackCode::parse(code).map(|c| build(&c)).ok_or_else(|| JsError::new("not a track code"))
+}
+
+#[wasm_bindgen]
+pub struct Game {
+    world: World,
+    lap: Option<Lap>,
+}
+
+#[wasm_bindgen]
+impl Game {
+    /// `laps` 0 is a time trial. `rivals` is easy, medium, hard, adaptive.
+    #[wasm_bindgen(constructor)]
+    pub fn new(code: &str, car: u8, laps: u8, rivals: u8, seed: u32) -> Result<Game, JsError> {
+        let track = track_from(code)?;
+        let car = *CarKind::ALL.get(car as usize).ok_or_else(|| JsError::new("no such car"))?;
+        let levels = [Rivals::Easy, Rivals::Medium, Rivals::Hard, Rivals::Adaptive];
+        let rivals = *levels.get(rivals as usize).ok_or_else(|| JsError::new("no such level"))?;
+        let mode = if laps == 0 { Mode::Trial } else { Mode::Race { laps, rivals } };
+        let lap = (laps == 0).then(|| Lap {
+            version: ENGINE_VERSION,
+            code: track.code,
+            car,
+            inputs: vec![],
+        });
+        Ok(Game { world: World::new(track, car, mode, seed), lap })
+    }
+
+    /// One sixtieth of a second.
+    pub fn step(&mut self, steer: i8, gas: u8, brake: u8, flags: u8) {
+        let input = Input { steer, gas, brake, flags: flags & 3 };
+        if let Some(lap) = &mut self.lap {
+            if self.world.phase() != Phase::Finished && lap.inputs.len() <= MAX_TICKS {
+                lap.inputs.push(input);
+            }
+        }
+        self.world.step(input);
+    }
+
+    /// Ten numbers a car: x, height, z, heading, slope, bank, speed, slide,
+    /// side, metres driven.
+    pub fn view(&self) -> Vec<f32> {
+        let points = &self.world.track().points;
+        let numbers = |c: &Car| {
+            let i = points.partition_point(|p| p.at <= c.at.rem_euclid(self.world.track().length));
+            let p = &points[i.max(1) - 1];
+            let [x, y, z] = c.pos;
+            [x, y, z, c.heading, p.slope, p.bank, c.speed, c.slide, c.side, c.at]
+        };
+        self.world.cars().iter().flat_map(numbers).map(|v| v as f32).collect()
+    }
+
+    /// What happened in the last step: kind times 256, plus the car.
+    pub fn events(&self) -> Vec<u32> {
+        self.world.events().iter().map(|e| (e.kind as u32) << 8 | e.car as u32).collect()
+    }
+
+    /// 0 counting down, 1 racing, 2 finished.
+    pub fn phase(&self) -> u8 {
+        self.world.phase() as u8
+    }
+
+    pub fn clock(&self) -> u32 {
+        self.world.clock()
+    }
+
+    /// Times at the end of each third of a lap.
+    pub fn splits(&self, car: usize) -> Vec<u32> {
+        self.world.cars()[car].splits.clone()
+    }
+
+    /// The recorded time trial, ready to send. Empty in a race.
+    pub fn lap(&self) -> Vec<u8> {
+        self.lap.as_ref().map(Lap::encode).unwrap_or_default()
+    }
+
+    pub fn hash(&self) -> u64 {
+        self.world.hash()
+    }
+}
+
+/// Eight numbers a point: x, height, z, heading, slope, bank, width, curve.
+#[wasm_bindgen(js_name = trackPoints)]
+pub fn track_points(code: &str) -> Result<Vec<f32>, JsError> {
+    let row =
+        |p: &Point| [p.pos[0], p.pos[1], p.pos[2], p.heading, p.slope, p.bank, p.width, p.curve];
+    Ok(track_from(code)?.points.iter().flat_map(row).map(|v| v as f32).collect())
+}
+
+#[wasm_bindgen(js_name = dailyCode)]
+pub fn daily_code(year: u16, month: u8, day: u8) -> String {
+    TrackCode::daily(year, month, day).to_text()
+}
+
+/// Name and code of each built-in track, one after the other.
+#[wasm_bindgen(js_name = builtIn)]
+pub fn built_in() -> Vec<String> {
+    BUILT_IN.iter().flat_map(|(name, code)| [name.to_string(), code.to_text()]).collect()
+}
+
+/// Drives a sent lap again: its inputs as steer, gas, brake, flags.
+#[wasm_bindgen(js_name = lapInputs)]
+pub fn lap_inputs(bytes: &[u8]) -> Result<Vec<i32>, JsError> {
+    let lap = Lap::decode(bytes).map_err(|e| JsError::new(&format!("{e:?}")))?;
+    let row = |i: &Input| [i.steer as i32, i.gas as i32, i.brake as i32, i.flags as i32];
+    Ok(lap.inputs.iter().flat_map(row).collect())
+}
