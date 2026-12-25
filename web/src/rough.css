@@ -1,0 +1,13 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #b9d3d6; font: 600 16px/1.4 system-ui; color: #16212a; touch-action: none; user-select: none; -webkit-user-select: none; }
+#view, #steer { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); font-size: 20px; font-variant-numeric: tabular-nums; white-space: pre; background: #f3efe2; padding: 6px 12px; }
+#hud:empty { display: none; }
+#pads { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: end; }
+button { font: inherit; color: inherit; background: #f3efe2; border: 2px solid #16212a; padding: 14px 20px; min-height: 48px; }
+#pads button { min-width: 88px; min-height: 88px; opacity: 0.85; }
+#pads #reset { min-width: 64px; min-height: 48px; }
+#card { position: fixed; inset: 0; margin: auto; width: min(92vw, 620px); height: fit-content; background: #f3efe2; padding: 24px; display: grid; gap: 14px; }
+#card div { display: flex; flex-wrap: wrap; gap: 12px; }
+#note { white-space: pre-line; font-weight: 500; }
+[hidden] { display: none !important; }
