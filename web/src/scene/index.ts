@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import type { Race } from "../engine/game";
-import { trackPoints } from "../engine/game";
+import { CAR, type Race, trackPoints } from "../engine/game";
 import { type Assets, loadAssets } from "./assets";
 import { Cars } from "./cars";
+import { DrivingLine } from "./line";
 import { type Mood, moodOf, readCode } from "./mood";
 import { QUALITY } from "./quality";
-import { readPoints, road } from "./road";
+import { readPoints, road, type RoadPoint, WALL } from "./road";
 import { Grass, horizon, land, rocks, Trees } from "./scenery";
 import { asphaltMaterial, groundMaterial, waterMaterial } from "./surface";
 import { falling, Glow, Spray } from "./weather";
@@ -16,6 +16,10 @@ export class Scene {
   readonly renderer: THREE.WebGLRenderer;
   /** True on the start screen, where the camera circles the car. */
   showing = true;
+  /** Whether the driver wants the driving line. */
+  lineOn = true;
+  private line: DrivingLine;
+  private points: RoadPoint[];
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(58, 1, 0.25, 2600);
   private cars: Cars;
@@ -25,7 +29,7 @@ export class Scene {
   private spray: Spray;
   private glow: Glow;
   private sun: THREE.DirectionalLight;
-  private beam = new THREE.SpotLight("#fff0d8", 0, 95, 0.42, 0.75, 1.35);
+  private beam = new THREE.SpotLight("#fff0d8", 0, 95, 0.42, 0.75, 0.7);
   private sunAt: THREE.Vector3;
   private ticks: ((time: number) => void)[] = [];
   private look = new THREE.Vector3();
@@ -56,10 +60,11 @@ export class Scene {
     this.scene.fog = new THREE.FogExp2(far, mood.haze);
     this.sun = new THREE.DirectionalLight(mood.sun.color, mood.sun.power);
     this.sunAt = assets.sky.sun.clone().setY(Math.max(0.3, assets.sky.sun.y)).normalize().multiplyScalar(130);
-    this.beam.intensity = mood.lamps * (mood.fill > 1 ? 520 : 260);
+    this.beam.intensity = mood.lamps * (mood.fill > 1 ? 60 : 32);
     this.scene.add(this.sun, this.sun.target, this.beam, this.beam.target);
 
-    const points = readPoints(trackPoints(race.setup.code));
+    const points = (this.points = readPoints(trackPoints(race.setup.code)));
+    this.line = new DrivingLine(points, race.guide());
     const soil = groundMaterial(assets, mood, place);
     const asphalt = asphaltMaterial(assets, mood, place);
     const ground = land(points, place, soil, seed);
@@ -75,6 +80,7 @@ export class Scene {
       road(points, ground.height, { asphalt: asphalt.material, ground: soil }), ground.mesh, horizon(place, ground.bounds, ridge, seed),
       rocks(ground, rockMaterial(assets), place, seed), this.trees.group, this.grass.group, this.cars.group, this.spray.mesh, this.glow.group,
     );
+    this.scene.add(this.line.mesh);
     if (this.drops) this.scene.add(this.drops.mesh);
     if (place === "coast") {
       const water = waterMaterial(assets, mood);
@@ -137,6 +143,7 @@ export class Scene {
       const back = 5.7 - fast * 0.5;
       const shake = fast * fast * 0.012;
       this.camera.position.set(me.x - c * back, me.y + 1.95 - me.slope * back + Math.sin(time * 0.05) * shake, me.z - s * back + Math.sin(time * 0.043) * shake);
+      this.keepInside(now[CAR.at]);
       this.look.set(me.x + c * 9, me.y + 0.95 + me.slope * 9, me.z + s * 9);
     }
     this.camera.lookAt(this.look);
@@ -154,6 +161,9 @@ export class Scene {
     this.beam.position.set(me.x + hc * 1.9, me.y + 0.85, me.z + hs * 1.9);
     this.beam.target.position.set(me.x + hc * 26, me.y + 0.1 + me.slope * 26, me.z + hs * 26);
 
+    this.line.mesh.visible = this.lineOn && !this.showing;
+    this.line.draw(now[CAR.at], me.speed);
+
     this.trees.look(this.camera.position, this.ahead.subVectors(this.look, this.camera.position).setY(0).normalize());
     this.grass.look(this.camera.position);
     for (const tick of this.ticks) tick(time / 1000);
@@ -161,6 +171,26 @@ export class Scene {
     this.glow.draw(this.cars.placed, this.camera);
     this.drops?.draw(time / 1000, this.camera.position, this.ahead.set(c * me.speed, 0, s * me.speed));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Keeps the camera on the driver's side of the rail. */
+  private keepInside(at: number) {
+    const eye = this.camera.position;
+    const n = this.points.length;
+    const here = Math.floor(at / 2);
+    let near = this.points[0];
+    let least = Infinity;
+    for (let i = here - 5; i <= here + 5; i++) {
+      const p = this.points[((i % n) + n) % n];
+      const far = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2;
+      if (far < least) [near, least] = [p, far];
+    }
+    const [c, s] = [Math.cos(near.heading), Math.sin(near.heading)];
+    const side = (eye.z - near.z) * c - (eye.x - near.x) * s;
+    const past = Math.abs(side) - (near.width / 2 + WALL - 0.4);
+    if (past <= 0) return;
+    eye.x += s * Math.sign(side) * past;
+    eye.z -= c * Math.sign(side) * past;
   }
 
   /** Prepares every shader now, so that the first corner does not stutter. */

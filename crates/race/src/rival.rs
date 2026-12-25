@@ -74,6 +74,12 @@ impl Driver {
         self.skill
     }
 
+    /// The fastest safe speed at each track point, braking in time for the next
+    /// corner.
+    pub fn speeds(&self) -> &[f64] {
+        &self.speed
+    }
+
     pub fn set_skill(&mut self, skill: Skill) {
         self.skill = skill;
         let f = self.kind.figures();

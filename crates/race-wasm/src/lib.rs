@@ -1,5 +1,7 @@
 //! The race engine for the browser.
 
+use race::line::Line;
+use race::rival::{Driver, Skill};
 use race::*;
 use wasm_bindgen::prelude::*;
 
@@ -78,6 +80,16 @@ impl Game {
     /// The recorded time trial, ready to send. Empty in a race.
     pub fn lap(&self) -> Vec<u8> {
         self.lap.as_ref().map(Lap::encode).unwrap_or_default()
+    }
+
+    /// The driving line, two numbers a track point: its distance from the
+    /// middle of the road, and a speed that is safe there for this car.
+    pub fn guide(&self) -> Vec<f32> {
+        let track = self.world.track();
+        let line = Line::new(track);
+        let driver = Driver::new(track, self.world.cars()[0].kind, Skill::even(0.5), 0);
+        let rows = line.side.iter().zip(driver.speeds());
+        rows.flat_map(|(side, speed)| [*side as f32, *speed as f32]).collect()
     }
 
     pub fn hash(&self) -> u64 {

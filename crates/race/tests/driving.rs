@@ -43,8 +43,8 @@ fn cars_respect_their_limits() {
             let v = w.cars()[0].velocity;
             assert!(w.cars()[0].speed <= kind.figures().top_speed + 1e-9);
             let change = ((v[0] - before[0]).powi(2) + (v[1] - before[1]).powi(2)).sqrt() * 60.0;
-            let edge = w.track().points[0].width / 2.0 + 3.0;
-            let hit = w.cars()[0].side.abs() > edge - 0.6; // rubbing the barrier
+            let edge = w.track().points[0].width / 2.0 + 3.2;
+            let hit = w.cars()[0].side.abs() > edge - 2.5; // rubbing the barrier
                                                            // Tires, plus gravity on slopes and banks, plus drag at top speed.
             let most = kind.figures().grip + 9.81 * 0.24 + kind.figures().push;
             assert!(hit || change <= most, "{i}: {change} m/s2 at step {t}, limit {most}");
@@ -81,6 +81,34 @@ fn the_car_stays_on_the_ground() {
             assert!(off <= most, "{i}: {off} m off the ground, {side} from the middle");
         }
     }
+}
+
+#[test]
+fn no_part_of_a_car_goes_through_the_rail() {
+    // The rail stands 3.2 m from the road. A car is 3.9 m by 2.1 m.
+    let mut rubbed = 0;
+    for i in 0..60 {
+        let track = build(&code(i));
+        let mut w = World::new(track.clone(), CARS[i as usize % 3], Mode::Trial, i);
+        let mut r = math::Rng::new(i as u64, 12);
+        let mut held = GAS;
+        for t in 0..1800 {
+            if t % 30 == 0 {
+                held = random_input(&mut r);
+            }
+            w.step(held);
+            let car = &w.cars()[0];
+            let near =
+                |p: &&Point| (p.pos[0] - car.pos[0]).powi(2) + (p.pos[2] - car.pos[2]).powi(2);
+            let p = track.points.iter().min_by(|a, b| near(a).total_cmp(&near(b))).unwrap();
+            let off = car.heading - p.heading;
+            let reach = car.side.abs() + 1.95 * off.sin().abs() + 1.05 * off.cos().abs();
+            let rail = p.width / 2.0 + 3.2;
+            assert!(reach <= rail + 0.1, "{i}: {} m through the rail at {t}", reach - rail);
+            rubbed += (reach > rail - 0.05) as u32;
+        }
+    }
+    assert!(rubbed > 100, "the cars hardly met a rail: {rubbed}");
 }
 
 #[test]

@@ -16,8 +16,8 @@ export function beside(p: RoadPoint, side: number, up = 0): [number, number, num
   return [p.x - Math.sin(p.heading) * side, p.y - Math.tan(p.bank) * side + up, p.z + Math.cos(p.heading) * side];
 }
 
-/** The engine stops cars this far from the edge of the road. */
-const WALL = 3.2;
+/** The rail stands this far from the edge of the road, as in the engine. */
+export const WALL = 3.2;
 
 /** A band that follows the road all the way round. `across` gives the points
  *  from left to right at one place. */

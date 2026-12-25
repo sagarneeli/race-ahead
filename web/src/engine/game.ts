@@ -9,6 +9,7 @@ export const PER_CAR = 10;
 export const CAR = { x: 0, y: 1, z: 2, heading: 3, slope: 4, bank: 5, speed: 6, slide: 7, side: 8, at: 9 };
 export const LEVELS = ["easy", "medium", "hard", "adaptive"] as const;
 export const PHASE = { countdown: 0, racing: 1, finished: 2 };
+export const HAPPENED = { contact: 0, barrier: 1, split: 2, finish: 3, reset: 4 };
 
 export type Setup = { code: string; car: number; laps: number; rivals: number; seed: number };
 
@@ -38,6 +39,10 @@ export class Race {
   }
   get clock() {
     return this.game.clock();
+  }
+  /** The driving line: side and safe speed for each track point, in turn. */
+  guide() {
+    return this.game.guide();
   }
   events() {
     return Array.from(this.game.events(), (e) => ({ kind: e >> 8, car: e & 255 }));

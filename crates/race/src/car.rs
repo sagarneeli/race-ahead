@@ -8,8 +8,11 @@ use crate::track::{Point, Track};
 
 /// Seconds per engine step.
 pub const DT: f64 = 1.0 / 120.0;
-/// Open ground between the road and the barrier.
-pub const VERGE: f64 = 3.0;
+/// Open ground between the road and the barrier. The rail is drawn here.
+pub const VERGE: f64 = 3.2;
+/// From the middle of a car to its nose, and to its doors.
+const HALF_LONG: f64 = 1.95;
+const HALF_WIDE: f64 = 1.05;
 const GRAVITY: f64 = 9.81;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -204,7 +207,10 @@ impl Car {
     /// Slides the car along the barrier when it reaches one.
     pub(crate) fn keep_inside(&mut self, track: &Track) -> Moved {
         let p = track.points[self.near];
-        let most = p.width / 2.0 + VERGE;
+        // A car across the road reaches further to the side than one along it.
+        let off = self.heading - p.heading;
+        let reach = HALF_LONG * sin(off).abs() + HALF_WIDE * cos(off).abs();
+        let most = p.width / 2.0 + VERGE - reach;
         if self.side.abs() <= most {
             return Moved::default();
         }

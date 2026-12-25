@@ -68,6 +68,20 @@ legend { padding: 0; margin-bottom: 8px; color: #c5ced6; font-size: 15px; }
 #ways label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
 #ways input { position: absolute; opacity: 0; }
 #ways svg { width: 22px; height: 22px; }
+/* A switch that is off is dim and struck through, so color is not the only sign. */
+#options label, #switches label { position: relative; display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--edge); cursor: pointer; transition: background 0.15s; }
+#options label { flex: 1 1 auto; min-height: 46px; gap: 7px; padding: 0 10px; border-radius: 8px; background: rgb(255 255 255 / 0.05); font-size: 15px; font-weight: 600; white-space: nowrap; color: #bcc6ce; }
+#options label:hover { background: rgb(255 255 255 / 0.12); }
+#options label:has(:checked) { background: rgb(255 255 255 / 0.17); border-color: rgb(255 255 255 / 0.55); color: var(--ink); }
+#options input, #switches input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+#options svg, #switches svg { width: 22px; height: 22px; flex: none; }
+#options label:not(:has(:checked)) svg, #switches label:not(:has(:checked)) svg { background: linear-gradient(135deg, transparent 47%, currentColor 47% 54%, transparent 54%); }
+#options label:has(:focus-visible), #switches label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
+#hud #switches { top: calc(var(--top) + clamp(90px, 25vh, 170px) + 10px); right: var(--right); display: flex; gap: 8px; pointer-events: auto; }
+#switches label { width: 46px; height: 46px; border-radius: 50%; background: var(--panel); color: #9eabb5; }
+#switches label:hover { background: rgb(40 48 56 / 0.9); }
+#switches label:has(:checked) { color: var(--ink); border-color: rgb(255 255 255 / 0.55); }
+#switches span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #start, #again { min-height: 60px; border-radius: 8px; background: var(--hot); color: var(--hot-ink); font-size: 21px; font-weight: 750; transition: background 0.15s, scale 0.1s; }
 #start:hover, #again:hover { background: #ff7852; }
 #start:active, #again:active { scale: 0.985; }
@@ -92,7 +106,11 @@ legend { padding: 0; margin-bottom: 8px; color: #c5ced6; font-size: 15px; }
   .event { grid-template-columns: 84px 1fr; }
   #preview { width: 84px; height: 60px; }
   #start { min-height: 52px; }
-  #ways label { min-height: 48px; }
+  #ways label { min-height: 44px; }
+  #options label { min-height: 44px; padding: 0 7px; gap: 5px; font-size: 14px; }
+  #options svg { width: 18px; height: 18px; }
+  #menu { gap: 9px; }
+  #menu legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .times dd { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

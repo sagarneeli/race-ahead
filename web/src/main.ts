@@ -1,18 +1,21 @@
 import "@fontsource-variable/saira/wdth.css";
-import { combine, type Source } from "./controls";
+import { combine, NOTHING, type Source } from "./controls";
+import { brakingHelp, safeSpeed } from "./controls/help";
 import { keys } from "./controls/keys";
 import { tilt } from "./controls/tilt";
 import { touch } from "./controls/touch";
-import { builtIn, engineReady, PHASE, Race, trackPoints } from "./engine/game";
+import { builtIn, CAR, engineReady, HAPPENED, PER_CAR, PHASE, Race, trackPoints } from "./engine/game";
 import { Loop } from "./engine/loop";
 import { Frames } from "./frames";
 import { Scene } from "./scene";
-import { readCode } from "./scene/mood";
+import { moodOf, readCode } from "./scene/mood";
 import { Quality, QUALITY } from "./scene/quality";
 import { readPoints } from "./scene/road";
+import { Sound } from "./sound";
 import { lapTime } from "./ui/gauge";
 import { Hud } from "./ui/hud";
 import { trackMap } from "./ui/map";
+import { options } from "./ui/options";
 import "./ui/style.css";
 
 const get = (id: string) => document.getElementById(id)!;
@@ -44,13 +47,44 @@ async function open() {
   await scene.ready();
   addEventListener("resize", () => scene.resize());
 
+  let sound: Sound | undefined;
+  const chosen = options([get("options"), get("switches")], (o) => {
+    scene.lineOn = o.line;
+    if (sound) sound.on = o.sound;
+  });
+  scene.lineOn = chosen.line;
+  const guide = run.guide();
+  let pressed = NOTHING;
+  let ticks = 0;
+  const place = (i: number) => {
+    const c = run.now.subarray(i * PER_CAR);
+    return { x: c[CAR.x], z: c[CAR.z], heading: c[CAR.heading], speed: c[CAR.speed], slide: c[CAR.slide] };
+  };
+  const listen = () => {
+    const at = Math.floor(run.now[CAR.at] / 2);
+    const road = points[((at % points.length) + points.length) % points.length];
+    const rivals = Array.from({ length: run.cars - 1 }, (_, i) => place(i + 1));
+    sound?.update({ me: place(0), rivals, gas: pressed.gas, brake: pressed.brake, offRoad: Math.abs(run.now[CAR.side]) > road.width / 2 + 0.5 });
+  };
+
   let hud: Hud | undefined;
   let sources: Source[] = [];
   let ended = false;
   const loop = new Loop({
     step() {
       if (!hud) return;
-      run.step(combine(sources.map((s) => s.read())));
+      pressed = combine(sources.map((s) => s.read()));
+      const speed = run.now[CAR.speed];
+      if (chosen.help) pressed = brakingHelp(pressed, speed, safeSpeed(guide, run.now[CAR.at], speed));
+      // Three short notes, then a high one to go.
+      if (ticks % 60 === 0 && ticks <= 180) sound?.beep(ticks < 180 ? 440 : 880, ticks < 180 ? 0.16 : 0.5);
+      ticks++;
+      run.step(pressed);
+      for (const e of run.events()) {
+        if (e.car !== 0) continue;
+        if (e.kind === HAPPENED.barrier || e.kind === HAPPENED.contact) sound?.hit(Math.min(1, speed / 40));
+        if (e.kind === HAPPENED.finish) [523, 659, 784].forEach((hz, i) => sound?.beep(hz, 0.45, i * 0.14));
+      }
       if (run.phase === PHASE.finished && !ended) finish();
     },
     draw(between, time) {
@@ -58,6 +92,7 @@ async function open() {
       scene.draw(hud ? between : 1, time);
       if (!hud || ended) return;
       hud.draw();
+      listen();
       frames.add(time, performance.now() - begin);
       quality.watch(frames);
     },
@@ -76,6 +111,11 @@ async function open() {
 
   start.addEventListener("click", async () => {
     start.disabled = true;
+    try {
+      sound = new Sound(moodOf(code).wet, chosen.sound);
+    } catch (e) {
+      console.warn("No sound here", e);
+    }
     const way = document.querySelector<HTMLInputElement>("[name=way]:checked")!.value;
     sources = [keys()];
     if (byTouch) {
@@ -112,9 +152,10 @@ async function open() {
     get("result").hidden = false;
     get("pads").hidden = true;
     hud?.end();
+    sound?.end();
     sources.forEach((s) => s.stop());
   }
-  Object.assign(globalThis, { roughRace: { run, scene, frames, quality } });
+  Object.assign(globalThis, { roughRace: { run, scene, frames, quality, sound: () => sound } });
 }
 
 open().catch((e: unknown) => {
