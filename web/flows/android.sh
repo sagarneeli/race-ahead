@@ -16,4 +16,9 @@ log=$!
 status=0
 timeout 35m maestro test --format junit --output flow-results/report.xml --test-output-dir flow-results web/flows || status=$?
 kill "$log" || true
+if [ "$status" != 0 ]; then
+  # Whether the emulator itself stopped, and why.
+  adb devices; free -m; pgrep -a qemu || echo "the emulator is gone"
+  sudo dmesg | tail -20 || true
+fi
 exit "$status"
