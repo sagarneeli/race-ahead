@@ -30,6 +30,9 @@ export function heard(me: Place, rivals: Place[]) {
     .slice(0, 2);
 }
 
+/** Ending a race stops whatever the sound was still waiting for. */
+const cut = () => {};
+
 /** Every sound is made here from tones and noise: there are no recordings.
  *  Make one only after a tap, or browsers keep it silent. */
 export class Sound {
@@ -54,7 +57,7 @@ export class Sound {
     this.out.connect(limit).connect(this.ctx.destination);
     this.engines = [this.engine(1), this.engine(2), this.engine(3)];
     this.rain.gain.gain.value = wet === 1 ? 0.035 : 0;
-    void this.ctx.resume();
+    this.ctx.resume().catch(cut);
   }
 
   set on(v: boolean) {
@@ -63,7 +66,7 @@ export class Sound {
 
   /** Silent while the race is paused. */
   hold(still: boolean) {
-    void (still ? this.ctx.suspend() : this.ctx.resume());
+    (still ? this.ctx.suspend() : this.ctx.resume()).catch(cut);
   }
 
   private makeNoise() {
@@ -169,6 +172,6 @@ export class Sound {
   /** Lets the last notes ring, then stops for good. */
   end() {
     for (const n of [...this.engines, this.tires, this.rumble, this.wind, this.spray, this.rain, this.jet]) n.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
-    setTimeout(() => void this.ctx.close(), 2500);
+    setTimeout(() => this.ctx.close().catch(cut), 2500);
   }
 }
