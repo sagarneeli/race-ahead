@@ -69,7 +69,8 @@ pub struct World {
     ahead: [f64; 5],
     changes: Vec<(u8, Change, bool)>,
     steps: u32,
-    /// When the clock started, in engine steps.
+    /// When the clock started, in engine steps. A time trial starts at once, before
+    /// the line, or a longer run at it would be free.
     began: Option<f64>,
     events: Vec<Event>,
 }
@@ -107,6 +108,7 @@ impl World {
             }
         };
         World {
+            began: trial.then_some(0.0),
             track,
             cars,
             drivers,
@@ -116,7 +118,6 @@ impl World {
             ahead: [0.0; 5],
             changes: vec![],
             steps: 0,
-            began: None,
             events: vec![],
         }
     }
@@ -210,9 +211,6 @@ impl World {
             let part = (marker - was) / (car.at - was);
             self.steps as f64 - 1.0 + part.clamp(0.0, 1.0)
         };
-        if self.trial && self.began.is_none() && car.at >= 0.0 {
-            self.began = Some(when(0.0));
-        }
         let Some(began) = self.began else { return };
         let marker = (car.splits.len() + 1) as f64 * self.track.length / 3.0;
         if car.finished.is_some() || car.at < marker {

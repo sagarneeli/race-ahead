@@ -74,7 +74,7 @@ flowchart LR
 ### Ghosts and leaderboard
 
 - **Time trial** is the ranked mode: the player alone on the track, best lap counts. Races against rivals are not ranked. **[call]**
-- Every ranked lap is one lap from the same rolling start: same place, same speed. Restarting is instant. A flying lap could not be checked from its own inputs, because it depends on the lap before. **[call]**
+- Every ranked lap is one lap from the same rolling start: same place, same speed. The clock starts there too, 40 m before the line, so backing up for a longer run gains nothing. Restarting is instant. A flying lap could not be checked from its own inputs, because it depends on the lap before. **[call]**
 - A lap is sent as its track, car, engine version and inputs, never as a trusted time. The server replays it and records its own time. Anything that does not finish a valid lap is refused.
 - The app says what this proves: the lap is possible in this game. It does not prove that a person drove it.
 - Boards exist for the three built-in tracks and each daily track. All cars share one board, each player appears once, and the car is shown. A balance test keeps the three cars' best simulated laps within 1% of each other on average. Top laps can be raced as ghosts. **[call]**
@@ -108,7 +108,7 @@ The apps lock the screen to landscape, and so does Android Chrome in full screen
 | `POST /v1/tracks/describe` | Turns a description into settings |
 
 - Rust with Axum, sharing the engine crate. **[call]** A lap is at most 5 minutes and 64 KB. Replays have a step limit, a queue limit and a limit per visitor.
-- **Database:** Postgres on Neon's free plan, because Render's free one is deleted after about 30 days. Each player keeps only their best lap per track. Laps on daily tracks are removed after 30 days, except the top ten. **[call]**
+- **Database:** Postgres on Neon's free plan, because Render's free one is deleted after about 30 days. Each player keeps only their best lap per track. A board keeps its best 200 laps, custom tracks together keep the newest 1,000, and one visitor can send 200 laps a day, so the free database cannot be filled. Laps on daily tracks are removed after 30 days, except the top ten. **[call]**
 - **AI limit:** the free key allows 50 requests a day. The other three projects use 40, so this one gets 5 and leaves 5 for the last project. Requests go only to providers that say they do not collect prompts. **[call]**
 
 ## Interface

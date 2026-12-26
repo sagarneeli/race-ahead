@@ -93,3 +93,35 @@ fn random_bytes_never_panic() {
         }
     }
 }
+
+/// Everyone starts at the same place and speed, so a longer run at the line
+/// must cost at least the time that it takes.
+#[test]
+fn backing_up_first_never_helps() {
+    for (_, code) in BUILT_IN {
+        for car in CarKind::ALL {
+            let lap = |back: usize| {
+                let track = build(&code);
+                let mut d = Driver::new(&track, car, Skill::even(0.9), 1);
+                let mut w = World::new(track, car, Mode::Trial, 0);
+                let mut ticks = 0;
+                while w.phase() != Phase::Finished {
+                    let input = if ticks < back {
+                        Input { brake: 255, ..Input::default() }
+                    } else {
+                        let nitro = if ticks < back + 300 { Input::NITRO } else { 0 };
+                        let input = d.input(w.cars(), 0);
+                        Input { flags: input.flags | nitro, ..input }
+                    };
+                    w.step(input);
+                    ticks += 1;
+                }
+                w.cars()[0].finished.unwrap()
+            };
+            let straight = lap(0);
+            for back in [120, 240, 360, 600] {
+                assert!(lap(back) > straight, "{code:?} {car:?}: {back} ticks back");
+            }
+        }
+    }
+}
