@@ -1,5 +1,5 @@
-import { read, markSent } from "./ghost";
-import { signature } from "./player";
+import { forgetBests, markSent, read } from "./ghost";
+import { newPlayer, signature } from "./player";
 import { ask, Refusal } from "./server";
 import { load, save, toBytes, toText } from "./store";
 
@@ -7,7 +7,7 @@ import { load, save, toBytes, toText } from "./store";
 export type News =
   | { kind: "sending" | "waking" }
   | { kind: "waiting" | "refused"; reason: string }
-  | { kind: "done"; id: string; ms: number; rank: number | null; best: number };
+  | { kind: "done"; id: string | null; ms: number; rank: number | null; best: number };
 type Waiting = { n: string; lap: string };
 
 const MOST = 20;
@@ -17,6 +17,7 @@ const watchers = new Set<() => void>();
 let timer = 0;
 let tries = 0;
 let busy = false;
+let turn: Promise<unknown> = Promise.resolve();
 
 function tell(n: string, what: News) {
   news.set(n, what);
@@ -37,14 +38,22 @@ export function queueLap(lap: Uint8Array) {
   return n;
 }
 
-/** Sends waiting laps, oldest first. Two open tabs take turns. */
+/** Sending and deleting take turns, also between open tabs. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  // Locks are missing on plain http, as when testing over the home network.
+  if (navigator.locks) return navigator.locks.request("race-ahead-queue", work) as Promise<T>;
+  const mine = turn.then(work);
+  turn = mine.catch(() => {});
+  return mine;
+}
+
+/** Sends waiting laps, oldest first. */
 export async function sendQueued() {
   if (busy) return;
   busy = true;
   clearTimeout(timer);
   try {
-    // Locks are missing on plain http, as when testing over the home network.
-    await (navigator.locks ? navigator.locks.request("race-ahead-queue", sendAll) : sendAll());
+    await inTurn(sendAll);
   } finally {
     busy = false;
   }
@@ -57,11 +66,11 @@ async function sendAll() {
     tell(n, { kind: "sending" });
     try {
       const reply = await ask("/v1/laps", { method: "POST", body: toBytes(lap), headers: { ...signature(), "content-type": "application/octet-stream" } }, () => tell(n, { kind: "waking" }));
-      const said = (await reply.json()) as { id: string; ms: number; rank: number | null; best: number };
+      const said = (await reply.json()) as { id: string | null; ms: number; rank: number | null; best: number };
       done();
       tries = 0;
       const about = read(toBytes(lap));
-      if (about) markSent(about.code, said.id);
+      if (about && said.id) markSent(about.code, said.id);
       tell(n, { kind: "done", ...said });
     } catch (e) {
       const why = e instanceof Refusal ? e : new Refusal("offline");
@@ -80,8 +89,23 @@ async function sendAll() {
 
 addEventListener("online", () => void sendQueued());
 
-/** Deletes this player's laps on the server, then the ones still waiting here. */
+/**
+ * Deletes this player's laps here and on the server. A lap already on its way
+ * arrives first, or it would appear on the board after the deletion.
+ */
 export async function deleteLaps(slow?: () => void) {
-  await ask("/v1/players/me", { method: "DELETE", headers: signature() }, slow);
+  const waiting = queue();
   save("queue", []);
+  try {
+    await inTurn(async () => {
+      await ask("/v1/players/me", { method: "DELETE", headers: signature() }, slow);
+      forgetBests();
+      newPlayer();
+    });
+  } catch (e) {
+    const settled = ({ n }: Waiting) => ["done", "refused"].includes(news.get(n)?.kind ?? "");
+    save("queue", [...waiting.filter((w) => !settled(w)), ...queue()].slice(-MOST));
+    void sendQueued();
+    throw e;
+  }
 }

@@ -7,15 +7,17 @@ export type Ghost = { lap: Uint8Array; car: number; ms: number; sectors: number[
 /** This player's best lap on a track. `id` is there once the server has it. */
 export type Best = { lap: string; car: number; ms: number; sectors: number[]; id?: string };
 
+/** Laps are the largest thing kept here, and browsers allow about 5 MB. */
+const MOST = 40;
 const bests = () => load<Record<string, Best>>("bests", {});
 export const bestOn = (code: string): Best | undefined => bests()[code];
 
 export function keepBest(code: string, lap: Uint8Array, car: number, ms: number, sectors: number[]) {
-  const all = bests();
-  const was = all[code];
+  const { [code]: was, ...others } = bests();
   if (was && was.ms <= ms) return;
   // The server keeps the id of a player's lap when a better one replaces it.
-  save("bests", { ...all, [code]: { lap: toText(lap), car, ms, sectors, id: was?.id } });
+  const now: Best = { lap: toText(lap), car, ms, sectors, id: was?.id };
+  save("bests", Object.fromEntries([...Object.entries(others), [code, now]].slice(-MOST)));
 }
 
 export function markSent(code: string, id: string) {

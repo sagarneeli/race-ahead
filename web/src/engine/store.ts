@@ -1,11 +1,11 @@
+/** Values that the storage refused. They are newer than what it holds. */
 const memory = new Map<string, string>();
 const name = (key: string) => "race-ahead-" + key;
 
 /** What the game keeps on this device. If storage is blocked it lasts for the visit. */
 export function load<T>(key: string, usual: T): T {
-  let text = memory.get(key) ?? null;
   try {
-    text = localStorage.getItem(name(key)) ?? text;
+    const text = memory.get(key) ?? localStorage.getItem(name(key));
     return text === null ? usual : (JSON.parse(text) as T);
   } catch {
     return usual;
@@ -14,11 +14,11 @@ export function load<T>(key: string, usual: T): T {
 
 export function save(key: string, value: unknown) {
   const text = JSON.stringify(value);
-  memory.set(key, text);
   try {
     localStorage.setItem(name(key), text);
+    memory.delete(key);
   } catch {
-    // Blocked or full. The copy in memory still works.
+    memory.set(key, text);
   }
 }
 

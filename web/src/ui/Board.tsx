@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { askLap, bestOn, forgetBests, type Ghost } from "../engine/ghost";
+import { askLap, bestOn, type Ghost } from "../engine/ghost";
 import { deleteLaps } from "../engine/outbox";
-import { myName, newName, newPlayer } from "../engine/player";
+import { myName, newName } from "../engine/player";
 import { askBoard, type Board as Laps, type BoardLap, Refusal } from "../engine/server";
 import { LOST, whyLost } from "./Challenge";
 import { lapTime } from "./gauge";
@@ -64,8 +64,6 @@ export function Board({ track, onGhost, onBack }: Props) {
     setBusy(true);
     try {
       await deleteLaps(() => say(WAKING));
-      forgetBests();
-      newPlayer();
       setName(myName());
       after.current = "Your laps are deleted, here and on the server. You have a new name.";
       say(after.current);
