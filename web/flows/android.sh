@@ -6,7 +6,14 @@ app=io.github.sagarneeli.raceahead
 adb install -r web/android/app/build/outputs/apk/debug/app-debug.apk
 # The store build proves that it owns the website's links. A test build is told that it does.
 adb shell pm set-app-links --package "$app" 1 all
+# No graphics chip here, so draw fewer pixels. The layout stays the same.
+adb shell wm size 720x1600
+adb shell wm density 280
+mkdir -p flow-results
+# From the start, because an emulator that stops answering cannot be asked later.
+adb logcat > flow-results/log.txt &
+log=$!
 status=0
-maestro test --format junit --output flow-results/report.xml --test-output-dir flow-results web/flows || status=$?
-adb logcat -d -t 2000 > flow-results/log.txt
+timeout 35m maestro test --format junit --output flow-results/report.xml --test-output-dir flow-results web/flows || status=$?
+kill "$log" || true
 exit "$status"
