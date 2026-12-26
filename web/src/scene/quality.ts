@@ -11,6 +11,13 @@ export const QUALITY = [
 ] as const;
 const PLAINEST = QUALITY.length - 1;
 
+/** Pixels drawn for each one on the page. Without a graphics chip the time a
+ *  picture takes depends only on its size, so a large window gets no more. */
+export function sharpness(level: number, width: number, height: number, screen: number) {
+  const most = level === PLAINEST ? Math.sqrt(90_000 / (width * height)) : Infinity;
+  return Math.min(screen, QUALITY[level].pixels, most);
+}
+
 /** Whether the browser draws without a graphics chip. */
 export function drawsSlowly(gl: WebGL2RenderingContext) {
   const names = gl.getExtension("WEBGL_debug_renderer_info");

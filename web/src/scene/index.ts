@@ -7,7 +7,7 @@ import { Flames } from "./flame";
 import { carColors, COLORS } from "./colors";
 import { DrivingLine } from "./line";
 import { type Mood, moodOf, readCode, type Time } from "./mood";
-import { QUALITY } from "./quality";
+import { QUALITY, sharpness } from "./quality";
 import { readPoints, type RoadPoint } from "./points";
 import { road, WALL } from "./road";
 import { Grass, horizon, land, rocks, Trees } from "./scenery";
@@ -143,9 +143,10 @@ export class Scene {
     this.scene.add(this.line.mesh);
   }
 
+  private level = 0;
   setQuality(level: number) {
     const q = QUALITY[level];
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixels));
+    this.level = level;
     this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadows > 0;
     if (q.shadows) this.sun.shadow.mapSize.set(q.shadows, q.shadows);
     this.sun.shadow.map?.dispose();
@@ -162,6 +163,7 @@ export class Scene {
 
   resize() {
     const [w, h] = [this.canvas.clientWidth || innerWidth, this.canvas.clientHeight || innerHeight];
+    this.renderer.setPixelRatio(sharpness(this.level, w, h, devicePixelRatio));
     this.renderer.setSize(w, h, false);
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     // Pictures that are not used take no memory.
