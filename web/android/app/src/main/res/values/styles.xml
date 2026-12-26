@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Shows beside the camera cutout where the web view is older. -->
+        <item name="android:windowBackground">@color/dark</item>
     </style>
 
 
