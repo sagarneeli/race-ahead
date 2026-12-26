@@ -16,7 +16,7 @@ An arcade racing game for the web, Android and iOS, built from one codebase. Rac
 - **A new track every day.** Tracks are built from a short code, so a link always opens the same road, weather and time of day. Past laps can be raced as ghosts.
 - **Describe a track.** "Rainy mountain hairpins at night" becomes settings you can change. Common words are matched without AI. A free AI model is asked only about what is left, and it may only pick from the allowed settings.
 - **Help when you want it.** A coloured driving line shows where to brake. Braking help, steering help, slower speed and changeable keys are in the settings.
-- **Works offline.** Only the board, other players' ghosts and AI descriptions need a connection. A finished lap waits on the device and is sent later.
+- **Works offline.** After the first visit the website opens and races without a connection. Only the board, other players' ghosts and AI descriptions need a connection. A finished lap waits on the device and is sent later.
 
 | Rain | Night |
 |---|---|
@@ -81,9 +81,9 @@ Measured on 2026-12-25 against the containers on an Apple silicon laptop. From [
 
 | Measure | Result | Target |
 |---|---|---|
-| Reading a board (k6, 50 a second) | p95 6 ms | under 100 ms |
-| Checking and storing a lap (k6, 2 at a time) | p95 46 ms | under 100 ms |
-| First download | 2.90 MB | under 3 MB |
+| Reading a board (k6, 50 a second) | p95 3 ms | under 100 ms |
+| Checking and storing a lap (k6, 2 at a time) | p95 41 ms | under 100 ms |
+| First download | 2.78 MB | under 3 MB |
 | Lighthouse accessibility | 100 | 95 |
 | Lighthouse performance, desktop | 97 | |
 | Lighthouse performance, slowed-down phone | **69, missed** | 90 |
@@ -147,4 +147,4 @@ No accounts, cookies, ads or visitor analytics. Addresses and descriptions are n
 
 Built by Sagar Neeli: [GitHub](https://github.com/sagarneeli) · [LinkedIn](https://www.linkedin.com/in/sagarneeli/)
 
-Code is under the [MIT License](LICENSE). The car is based on "Car Concept" by Eric Chadwick, Darmstadt Graphics Group (CC BY 4.0), changed. Its source and the other pictures and models are listed in [CREDITS](web/public/assets/CREDITS.md).
+Code is under the [MIT License](LICENSE). The car is based on "Car Concept" by Eric Chadwick, Darmstadt Graphics Group (CC BY 4.0), changed. Its source and the other pictures and models are listed in [CREDITS](web/src/art/CREDITS.md).

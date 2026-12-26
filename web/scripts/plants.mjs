@@ -11,7 +11,7 @@ import { createServer } from "vite";
 
 const WEB = new URL("../", import.meta.url).pathname;
 const FROM = new URL("../../.assets-src/models/", import.meta.url).pathname;
-const TO = WEB + "public/assets/";
+const TO = WEB + "src/art/";
 await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]);
 
 const server = await createServer({ root: WEB, configFile: false, server: { port: 5198, strictPort: true, fs: { allow: [WEB, FROM] } }, logLevel: "error" });

@@ -1,5 +1,5 @@
 // Turns the downloaded sources in .assets-src into the small files the game loads.
-// Sources, licences and links are listed in public/assets/CREDITS.md.
+// Sources, licences and links are listed in src/art/CREDITS.md.
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { meshopt } from "@gltf-transform/functions";
@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
 const FROM = new URL("../../.assets-src/", import.meta.url).pathname;
-const TO = new URL("../public/assets/", import.meta.url).pathname;
+const TO = new URL("../src/art/", import.meta.url).pathname;
 await mkdir(TO, { recursive: true });
 await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });

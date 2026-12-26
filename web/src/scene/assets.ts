@@ -3,7 +3,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { Mood } from "./mood";
 
-const at = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
+// The build puts a fingerprint in each name, so browsers can keep the files for a year.
+const files = import.meta.glob<string>("../art/*.{webp,glb}", { eager: true, query: "?url", import: "default" });
+const at = (name: string) => files["../art/" + name];
 
 /** Opened away from the page's own work, unlike an ordinary image. */
 async function picture(name: string, turned = true) {

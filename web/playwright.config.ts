@@ -21,6 +21,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL ?? "http://localhost:5190",
     trace: "retain-on-failure",
+    // Its answers would bypass the slow and broken ones that tests make. offline.spec.ts allows it.
+    serviceWorkers: "block",
     // Both themes: THEME=dark npx playwright test
     colorScheme: process.env.THEME === "dark" ? "dark" : "light",
     launchOptions: { args: [...gpu, "--ignore-gpu-blocklist"] },

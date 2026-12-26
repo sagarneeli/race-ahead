@@ -13,6 +13,13 @@ export function followLinks() {
   });
 }
 
+/** Keeps a copy of the site for playing offline. The apps already carry their files. */
+export function keepOffline() {
+  if (inApp || !import.meta.env.PROD || !navigator.serviceWorker) return;
+  // Blocked storage leaves the site as it was: it needs a connection to open.
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
 /** Answers Android's back button. `false` means that nothing was left to close. */
 export function useBack(back: () => boolean) {
   const latest = useRef(back);
