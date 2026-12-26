@@ -77,7 +77,7 @@ Three simulated drivers raced 100 times against adaptive rivals and 100 times ag
 
 ## Speed
 
-Measured on 2026-12-25 against the containers on an Apple silicon laptop. From [`results/budgets.md`](results/budgets.md).
+Measured on 2026-12-25 and 26 against the containers on an Apple silicon laptop. From [`results/budgets.md`](results/budgets.md).
 
 | Measure | Result | Target |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Budgets
 
-Measured on 2026-12-25 against `docker compose up` on an Apple silicon laptop that was also doing other work.
+Measured on 2026-12-25 and 26 against `docker compose up` on an Apple silicon laptop that was also doing other work.
 
 | Budget | Target | Measured | |
 | --- | --- | --- | --- |
