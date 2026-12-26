@@ -9,11 +9,7 @@ tags:
 - extendedWaitUntil:
     visible: "Race now"
     timeout: 180000
-- openLink: "https://race-ahead.vercel.app/t/029c000001"
-- extendedWaitUntil:
-    visible: "Race now"
-    timeout: 180000
-- assertVisible: "Harbor Loop.*"
+# Not one of the tracks in the menu, so it shows only if the link was followed.
 - openLink: "https://race-ahead.vercel.app/t/amk8000009"
 - extendedWaitUntil:
     visible: "Shared track.*"
