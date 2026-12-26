@@ -4,8 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 app=io.github.sagarneeli.raceahead
 adb install -r web/android/app/build/outputs/apk/debug/app-debug.apk
-# The store build proves that it owns the website's links. A test build is told that it does.
-adb shell pm set-app-links --package "$app" 1 all
+# The store build proves that it owns the website's links. For a test build, the user chooses it.
+adb shell pm set-app-links-user-selection --user 0 --package "$app" true race-ahead.vercel.app
+# Android explains full screen once, on top of the first app that uses it.
+adb shell settings put secure immersive_mode_confirmations confirmed
 # No graphics chip here, so draw fewer pixels. The layout stays the same.
 adb shell wm size 720x1600
 adb shell wm density 280

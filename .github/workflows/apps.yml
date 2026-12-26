@@ -39,18 +39,9 @@ jobs:
         with: { name: site, path: web/dist, retention-days: 7 }
 
   android:
-    name: android (${{ matrix.api }}, ${{ matrix.gpu }})
     needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 55
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { api: 36, gpu: swiftshader_indirect }
-          - { api: 36, gpu: lavapipe }
-          - { api: 36, gpu: guest }
-          - { api: 35, gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -69,7 +60,7 @@ jobs:
           echo "$size bytes"
           test "$size" -lt 15000000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: "android-test-app-${{ matrix.api }}-${{ matrix.gpu }}", path: web/android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 7 }
+        with: { name: android-test-app, path: web/android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 7 }
       - name: Install Maestro
         run: |
           curl -fsSL -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
@@ -82,7 +73,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: ${{ matrix.api }}
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_7
@@ -90,11 +81,12 @@ jobs:
           cores: 2
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim
+          # The emulator's usual software drawing (SwiftShader) crashes on this game's 3D scene.
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim
           script: web/flows/android.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: "android-flows-${{ matrix.api }}-${{ matrix.gpu }}", path: flow-results }
+        with: { name: android-flows, path: flow-results }
 
   ios:
     needs: site

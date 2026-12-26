@@ -9,4 +9,6 @@ print([d["udid"] for system in sorted(all) if "iOS" in system for d in all[syste
 xcrun simctl boot "$phone"
 xcrun simctl bootstatus "$phone" -b
 xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
+# A busy test computer can need several minutes to start the test tool.
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
 maestro --device "$phone" test --exclude-tags android --format junit --output flow-results/report.xml --test-output-dir flow-results web/flows
