@@ -13,13 +13,26 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::error::ApiError;
 
 const MINUTE: Duration = Duration::from_secs(60);
-const LAPS_A_MINUTE: usize = 20;
-const READS_A_MINUTE: usize = 120;
+const DAY: Duration = Duration::from_secs(86_400);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Visit {
     Lap,
     Read,
+}
+
+impl Visit {
+    /// How many are allowed in how much time, shortest time first.
+    fn limits(self) -> &'static [(Duration, usize)] {
+        match self {
+            Visit::Lap => &[(MINUTE, 20), (DAY, 200)],
+            Visit::Read => &[(MINUTE, 120)],
+        }
+    }
+
+    fn remembered(self) -> Duration {
+        self.limits().last().map_or(MINUTE, |l| l.0)
+    }
 }
 
 /// One IPv6 visitor usually owns a whole /64, so those addresses count as one.
@@ -40,26 +53,28 @@ pub struct Visits(Mutex<(Seen, Option<Instant>)>);
 
 impl Visits {
     pub fn admit(&self, visitor: IpAddr, kind: Visit) -> Result<(), ApiError> {
-        let most = match kind {
-            Visit::Lap => LAPS_A_MINUTE,
-            Visit::Read => READS_A_MINUTE,
-        };
-        let now = Instant::now();
-        let recent = |at: &Instant| now.duration_since(*at) < MINUTE;
+        self.admit_at(visitor, kind, Instant::now())
+    }
+
+    fn admit_at(&self, visitor: IpAddr, kind: Visit, now: Instant) -> Result<(), ApiError> {
+        let age = |at: &Instant| now.duration_since(*at);
         let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (seen, swept) = &mut *guard;
-        // Visitors who left are forgotten once a minute.
-        if !swept.as_ref().is_some_and(recent) {
-            seen.retain(|_, times| times.back().is_some_and(recent));
+        // Visitors who left are forgotten, checked once a minute.
+        if !swept.as_ref().is_some_and(|at| age(at) < MINUTE) {
+            seen.retain(|(_, kind), t| t.back().is_some_and(|at| age(at) < kind.remembered()));
             *swept = Some(now);
         }
         let times = seen.entry((visitor, kind)).or_default();
-        while times.front().is_some_and(|at| !recent(at)) {
+        while times.front().is_some_and(|at| age(at) >= kind.remembered()) {
             times.pop_front();
         }
-        if times.len() >= most {
-            let wait = MINUTE.saturating_sub(now.duration_since(times[0]));
-            return Err(ApiError::TooMany(wait.as_secs() + 1));
+        for (window, most) in kind.limits() {
+            // The visit that must grow old before the next one fits.
+            let oldest = times.len().checked_sub(*most).map(|i| age(&times[i]));
+            if let Some(age) = oldest.filter(|age| age < window) {
+                return Err(ApiError::TooMany((*window - age).as_secs() + 1));
+            }
         }
         times.push_back(now);
         Ok(())
@@ -93,5 +108,23 @@ impl Replays {
             work()
         });
         job.await.map_err(|_| ApiError::Internal)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_visitor_may_send_so_many_laps_a_day() {
+        let (visits, start) = (Visits::default(), Instant::now());
+        let me = IpAddr::from([10, 0, 0, 1]);
+        let at = |i: u32| visits.admit_at(me, Visit::Lap, start + 4 * i * Duration::from_secs(1));
+        for i in 0..200 {
+            assert_eq!(at(i), Ok(()), "lap {i}");
+        }
+        assert_eq!(at(200), Err(ApiError::TooMany(86_400 - 800 + 1)));
+        assert_eq!(visits.admit_at([10, 0, 0, 2].into(), Visit::Lap, start), Ok(()));
+        assert_eq!(at(21_600), Ok(()), "a day after the first");
     }
 }

@@ -8,7 +8,7 @@ use axum::response::IntoResponse;
 use axum::{body::Body, Json};
 use race::{replay, Lap, Refused, MAX_BYTES};
 use serde_json::{json, Value};
-use sqlx::Row;
+use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::boards::Kind;
@@ -18,6 +18,8 @@ use crate::players::{name, player};
 use crate::AppState;
 
 const UPLOAD: Duration = Duration::from_secs(15);
+const BOARD_KEPT: i64 = 200;
+const CUSTOM_KEPT: i64 = 1000;
 
 pub async fn send(
     State(state): State<Arc<AppState>>,
@@ -96,13 +98,39 @@ async fn check(state: &AppState, parts: Parts, body: Body) -> Result<Value, ApiE
     .fetch_one(&state.pool)
     .await?;
     let rank: i64 = best.try_get("rank")?;
+    let id: String = best.try_get("id")?;
+    let removed = trim(&state.pool, &track, custom).await?;
     Ok(json!({
-        "id": best.try_get::<String, _>("id")?,
+        // Too slow for a full board: ranked, but not kept.
+        "id": (!removed.contains(&id)).then_some(id),
         "ms": time.ms,
         "sectors": time.sectors,
         "rank": (!custom).then_some(rank),
         "best": best.try_get::<i32, _>("ms")?,
     }))
+}
+
+/// The database is small, so a full board drops its slowest laps, and custom
+/// tracks together drop their oldest. Says which laps went.
+async fn trim(pool: &PgPool, track: &str, custom: bool) -> Result<Vec<String>, sqlx::Error> {
+    let laps = if custom {
+        sqlx::query_scalar(
+            "DELETE FROM laps WHERE id IN (
+                SELECT id FROM laps WHERE custom ORDER BY at DESC, id OFFSET $1
+             ) RETURNING id::text",
+        )
+        .bind(CUSTOM_KEPT)
+    } else {
+        sqlx::query_scalar(
+            "DELETE FROM laps WHERE id IN (
+                SELECT id FROM laps WHERE track = $2 AND version = $3 ORDER BY ms, at, id OFFSET $1
+             ) RETURNING id::text",
+        )
+        .bind(BOARD_KEPT)
+        .bind(track)
+        .bind(race::ENGINE_VERSION as i16)
+    };
+    laps.fetch_all(pool).await
 }
 
 async fn upload(body: Body) -> Result<Bytes, ApiError> {

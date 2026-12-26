@@ -88,7 +88,7 @@ function words(news: News | undefined) {
     case "done": {
       const time = `Checked by the server: ${lapTime(news.ms)}`;
       if (news.rank === null) return time + ". Only the listed tracks have a leaderboard.";
-      return news.best < news.ms ? `${time}. Your best, ${lapTime(news.best)}, is in place ${news.rank}.` : `${time}, place ${news.rank}.`;
+      return news.best < news.ms ? `${time}. Your best, ${lapTime(news.best)}, is in place ${news.rank}.` : `${time}, place ${news.rank}.${news.id ? "" : " The leaderboard keeps the best 200."}`;
     }
     case "waiting":
       return KEPT[news.reason] ?? KEPT.busy;
@@ -109,7 +109,7 @@ export function Result({ done, onAgain, onBoard, onHome }: Props) {
   const { trial, ghost, sectors } = done;
   const news = useSyncExternalStore(watchNews, () => (done.sent ? newsOf(done.sent) : undefined));
   const [copied, setCopied] = useState("");
-  const path = !trial ? `/t/${done.code}` : news?.kind === "done" ? `/c/${news.id}` : undefined;
+  const path = !trial ? `/t/${done.code}` : news?.kind === "done" && news.id ? `/c/${news.id}` : undefined;
 
   async function share() {
     const url = linkTo(path!);

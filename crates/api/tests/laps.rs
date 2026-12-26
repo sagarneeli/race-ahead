@@ -254,6 +254,47 @@ async fn old_laps_are_removed() {
     assert_eq!(left, want);
 }
 
+/// Fills a track with other players' laps, each a millisecond slower and a second later.
+async fn fill(s: &Server, track: String, custom: bool, count: i32) {
+    sqlx::query(
+        "INSERT INTO laps (track, version, custom, player, name, car, ms, sectors, inputs, at)
+         SELECT $1, 1, $2, int4send(i), '{1,2,3}', 0, 1000 + i, '{1,2,3}', '', $4 - 5000 + i
+         FROM generate_series(1, $3) AS i",
+    )
+    .bind(track)
+    .bind(custom)
+    .bind(count)
+    .bind(NOON)
+    .execute(&s.pool)
+    .await
+    .unwrap();
+}
+
+async fn stored(s: &Server) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM laps").fetch_one(&s.pool).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_board_keeps_only_its_best_laps() {
+    let s = server(1, 4).await;
+    fill(&s, HARBOR.to_text(), false, 250).await;
+    let reply = s.lap(1, drive(HARBOR, 0.6).encode()).await;
+    assert_eq!((reply.status, reply.json()["rank"].clone()), (200, json!(251)));
+    assert_eq!(reply.json()["id"], Value::Null, "too slow to keep, so there is nothing to share");
+    assert_eq!(stored(&s).await, 200);
+    assert_eq!(s.board(HARBOR).await[0]["ms"], 1001);
+}
+
+#[tokio::test]
+async fn only_the_newest_custom_laps_are_kept() {
+    let s = server(1, 4).await;
+    fill(&s, "custom".into(), true, 1200).await;
+    let code = TrackCode { seed: 99, ..HARBOR };
+    let reply = s.lap(1, drive(code, 0.6).encode()).await.json();
+    let ghost = s.get(&format!("/v1/laps/{}", reply["id"].as_str().unwrap())).await;
+    assert_eq!((ghost.status, stored(&s).await), (200, 1000));
+}
+
 #[tokio::test]
 async fn only_the_games_own_pages_may_call_it() {
     let s = server(1, 1).await;
