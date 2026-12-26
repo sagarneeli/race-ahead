@@ -13,7 +13,7 @@ test("Race now starts within one tap and is drivable within 3 seconds @speed", a
 });
 
 test("a tap before the 3D scene is ready still counts", async ({ page }) => {
-  await page.route("**/car.glb", async (route) => (await new Promise((r) => setTimeout(r, 2000)), route.continue()));
+  await page.route("**/car*.glb", async (route) => (await new Promise((r) => setTimeout(r, 2000)), route.continue()));
   await page.goto("/?quality=3");
   await button(page, "Race now").click();
   expect(await state(page)).toBe("loading");
@@ -21,7 +21,7 @@ test("a tap before the 3D scene is ready still counts", async ({ page }) => {
 });
 
 test("the still picture shows before the 3D scene", async ({ page }) => {
-  await page.route("**/car.glb", async (route) => (await new Promise((r) => setTimeout(r, 2500)), route.continue()));
+  await page.route("**/car*.glb", async (route) => (await new Promise((r) => setTimeout(r, 2500)), route.continue()));
   await page.goto("/?quality=3");
   const still = page.locator("img.still");
   await expect.poll(() => still.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(600);
@@ -44,7 +44,7 @@ test("a track and a car can be chosen, and the choice is kept", async ({ page })
 
 test("a car can be changed while a track is still loading", async ({ page }) => {
   await open(page, "/?quality=3");
-  await page.route("**/car.glb", async (route) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
+  await page.route("**/car*.glb", async (route) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
   await page.getByRole("radio", { name: /^Summit Pass/ }).check({ force: true });
   await expect.poll(() => state(page)).toBe("loading");
   await page.getByRole("radio", { name: "Heavy" }).check({ force: true });
@@ -61,7 +61,7 @@ test("the sky is the right way up", async ({ page }) => {
       g.drawImage(picture, 0, 0, picture.width, 16, 0, 0, 64, 1);
       return Array.from(g.getImageData(0, 0, 64, 1).data);
     };
-    const names = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /view-\w+\.webp/.test(n));
+    const names = performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /view-[-\w]+\.webp/.test(n));
     return [top(image), top(await createImageBitmap(await (await fetch(names.at(-1)!)).blob()))];
   });
   const off = shown.reduce((sum, v, i) => sum + Math.abs(v - file[i]), 0) / shown.length;
@@ -87,4 +87,15 @@ test("a track link opens that track, and a broken one says so", async ({ page })
   await expect(page.getByRole("radio", { name: /^Shared track/ })).toBeChecked();
   await open(page, "/t/nonsense?quality=3");
   await expect(page.getByRole("status")).toContainText("not a track");
+});
+
+test("today's track changes at midnight in a game that stays open", async ({ page }) => {
+  const code = () => page.evaluate(() => (globalThis as any).raceAhead.run.setup.code as string);
+  await page.clock.setFixedTime("2027-01-10T23:59:00Z");
+  await open(page, "/?quality=3");
+  const was = await code();
+  await page.clock.setFixedTime("2027-01-11T00:01:00Z");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(async () => (await state(page)) === "ready" && (await code()) !== was, { timeout: 40_000 }).toBe(true);
+  await expect(page.getByRole("radio", { name: /^Today/ })).toBeChecked();
 });

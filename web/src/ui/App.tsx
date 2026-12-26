@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useBack } from "../app";
+import { keepOffline, useBack } from "../app";
 import { engineReady } from "../engine/game";
 import { type Ghost, myGhost } from "../engine/ghost";
 import { sendQueued } from "../engine/outbox";
@@ -53,7 +53,7 @@ type Choice = { track: Track["key"]; car: number };
 
 function Game() {
   const race = useRef<RaceHandle>(null);
-  const [listed] = useState(everyTrack);
+  const [listed, setListed] = useState(everyTrack);
   const [own, setOwn] = useState(() => ownTrack(lastOwn()));
   const tracks = own ? [...listed, own] : listed;
   const [link] = useState(readLink);
@@ -77,6 +77,19 @@ function Game() {
     setAsked(false);
     if (t.key !== "shared") keep({ track: t.key });
   };
+  // The day can change while the game stays open. A race is left alone until the menu.
+  useEffect(() => {
+    const look = () => {
+      if (document.hidden || !MENU.includes(state) || awaited || dare) return;
+      const next = everyTrack();
+      if (next[0].code === listed[0].code) return;
+      setListed(next);
+      if (track.key === "today") pickTrack(next[0]);
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  });
   const pickCar = (c: number) => (setCar(c), keep({ car: c }));
 
   const against = (): Mode => ({ laps: Math.max(1, number("laps", 3, 9)), rivals: options.now.rivals });
@@ -92,6 +105,8 @@ function Game() {
   };
   const changed = (next: State) => {
     setState(next);
+    // Only now, so that the copy never slows the way to the first race.
+    if (next === "ready") keepOffline();
     if (next === "racing") (setAsked(false), setDone(undefined), setScreen("home"));
   };
   const leave = () => {
