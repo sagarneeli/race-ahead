@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { API, button, open, state, visitor } from "./play";
 
 test.beforeEach(({ page }, info) => visitor(page, info));
-const clock = () => (globalThis as any).raceAhead.run.clock as number;
+/** The car on show before a race has a clock too. */
+const clock = () => (globalThis as any).raceAhead.state === "racing" && ((globalThis as any).raceAhead.run.clock as number);
 
 test("Race now starts within one tap and is drivable within 3 seconds @speed", async ({ page }) => {
   await open(page, "/?quality=2");

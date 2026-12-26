@@ -9,7 +9,10 @@ async function race(page: Page, query = "track=0&laps=1&quality=2") {
   await expect(page.locator("#hud")).toBeVisible();
 }
 /** Past the engine's own countdown, with the clock running. */
-const underWay = (page: Page) => expect.poll(() => clock(page), { timeout: 40_000 }).toBeGreaterThan(500);
+const underWay = async (page: Page) => {
+  await expect.poll(() => page.evaluate(() => (globalThis as any).raceAhead.state), { timeout: 40_000 }).toBe("racing");
+  await expect.poll(() => clock(page), { timeout: 40_000 }).toBeGreaterThan(500);
+};
 const clock = (page: Page) => page.evaluate(() => (globalThis as any).raceAhead.run.clock as number);
 const paused = (page: Page) => page.getByRole("dialog", { name: "Paused" });
 const hide = (page: Page, hidden: boolean) =>

@@ -41,6 +41,7 @@ test("keys can be changed, and two actions cannot share one", async ({ page }) =
   await page.reload();
   await expect.poll(() => state(page), { timeout: 40_000 }).toBe("ready");
   await button(page, "Time trial").click();
+  await expect.poll(() => state(page)).toBe("racing");
   await expect.poll(() => page.evaluate(() => (globalThis as any).raceAhead.run.clock)).toBeGreaterThan(100);
   const speed = () => page.evaluate(() => (globalThis as any).raceAhead.run.now[6] as number);
   await page.keyboard.down("KeyI");
@@ -76,7 +77,7 @@ test("the race runs at three quarters of its speed when slowed", async ({ page }
   await flip(page, "Slower speed").check({ force: true });
   await button(page, "Back").click();
   await button(page, "Time trial").click();
-  await expect.poll(() => page.evaluate(() => (globalThis as any).raceAhead.run.clock as number)).toBeGreaterThan(300);
+  await expect.poll(() => state(page)).toBe("racing");
   // What this does to the clock is checked in loop.test.ts, because a slow computer cannot keep time.
   expect(await page.evaluate(() => (globalThis as any).raceAhead.rate as number)).toBe(0.75);
 });

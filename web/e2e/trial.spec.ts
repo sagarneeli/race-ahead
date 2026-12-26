@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { API, button, finish, open, rival, visitor } from "./play";
+import { API, button, finish, open, rival, state, visitor } from "./play";
 
 test.beforeEach(({ page }, info) => visitor(page, info));
 const news = (page: Page) => page.locator("#news");
@@ -91,6 +91,7 @@ test("a link from an older version explains itself", async ({ page }, info) => {
 test("a lap can be started over at once", async ({ page }) => {
   await open(page);
   await button(page, "Time trial").click();
+  await expect.poll(() => state(page)).toBe("racing");
   await expect.poll(() => page.evaluate(() => (globalThis as any).raceAhead.run.clock)).toBeGreaterThan(400);
   await page.keyboard.press("t");
   expect(await page.evaluate(() => (globalThis as any).raceAhead.run.clock)).toBeLessThan(400);

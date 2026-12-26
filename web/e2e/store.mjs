@@ -22,7 +22,7 @@ for (const [device, [width, height, deviceScaleFactor]] of Object.entries(DEVICE
     await page.goto(site + "/?laps=1&track=" + track);
     await ready();
     await press("Race now");
-    await page.waitForFunction((s) => globalThis.raceAhead.run.clock > s * 1000, seconds, { timeout: 90_000 });
+    await page.waitForFunction((s) => globalThis.raceAhead.state === "racing" && globalThis.raceAhead.run.clock > s * 1000, seconds, { timeout: 90_000 });
     await page.locator("#nitro").dispatchEvent("pointerdown", { pointerId: 9 });
     await page.waitForTimeout(700);
     await shot(name);
@@ -51,7 +51,7 @@ for (const [device, [width, height, deviceScaleFactor]] of Object.entries(DEVICE
   await page.waitForFunction(() => globalThis.raceAhead?.state === "ready", undefined, { timeout: 60_000 });
   await page.evaluate(() => localStorage.clear());
   await page.getByRole("button", { name: "Race now", exact: true }).click();
-  await page.waitForFunction(() => globalThis.raceAhead.run.clock > 6000, undefined, { timeout: 90_000 });
+  await page.waitForFunction(() => globalThis.raceAhead.state === "racing" && globalThis.raceAhead.run.clock > 6000, undefined, { timeout: 90_000 });
   await page.evaluate(() => {
     // Only the road and the name.
     document.querySelector("#view").parentElement.parentElement.querySelectorAll(":scope > :not(:first-child)").forEach((e) => (e.style.display = "none"));
